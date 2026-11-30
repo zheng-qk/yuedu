@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="悦读：翻开的书与暖阳">
+  <rect width="192" height="192" rx="44" fill="#314c41"/>
+  <circle cx="128" cy="49" r="12" fill="#e5b975"/>
+  <path d="M44 72C62 67 79 72 92 83V140C78 129 61 125 44 129Z M100 83C113 72 130 67 148 72V129C131 125 114 129 100 140Z" fill="#f7f0dd"/>
+  <path d="M58 91C68 91 76 94 82 98M58 105C68 105 76 108 82 112" fill="none" stroke="#9aac91" stroke-width="4" stroke-linecap="round"/>
+  <path d="M112 100C118 91 128 87 138 87V101C128 102 120 106 112 113Z" fill="#e5b975"/>
+  <path d="M77 151Q96 160 115 151" fill="none" stroke="#e5b975" stroke-width="5" stroke-linecap="round"/>
+</svg>

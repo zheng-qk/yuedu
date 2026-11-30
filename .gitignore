@@ -1,0 +1,11 @@
+data/
+output/
+node_modules/
+.env*
+*.log
+.android-tools/
+android/build/
+android/private/
+android/releases/
+*.jks
+*.keystore

@@ -1,0 +1,5 @@
+// Only static app files are cached; private novels and API responses always use the server.
+const CACHE='novel-shell-v28';
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['/','/style.css','/theme.js','/chapter-reader.js','/chapter-options.js','/planning-markdown.js','/markdown-it.min.js','/app.js','/api-client.js','/job-feedback.js','/local-art.js','/art-translation.js','/cpa-quota.js','/narration.js','/audio-narrator.js','/icon.svg'])));self.skipWaiting();});
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||!['/','/style.css','/theme.js','/chapter-reader.js','/chapter-options.js','/planning-markdown.js','/markdown-it.min.js','/app.js','/api-client.js','/job-feedback.js','/local-art.js','/art-translation.js','/cpa-quota.js','/narration.js','/audio-narrator.js','/icon.svg'].includes(new URL(e.request.url).pathname))return;e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)));});
