@@ -227,11 +227,11 @@ final class Studio {
   }
   JSONArray referenceNames(JSONArray refs){JSONArray names=arr();for(JSONObject r:list(refs))names.put(r.optString("name"));return names;}
   synchronized JSONObject enqueue(String type,JSONObject input){if(sync!=null&&sync.running)throw new IllegalArgumentException("正在合并数据，请稍后提交");if(!Arrays.asList("plan","write","rewrite","chat","images","memory").contains(type))throw new IllegalArgumentException("手机版不支持该任务");JSONObject p=copy(input);String request=p.optString("requestId",id());for(JSONObject j:db.all("job"))if(request.equals(j.optString("requestId")))return j;
-    if(Boolean.TRUE.equals(p.opt("webResearch"))&&(!type.equals("plan")||!Core.isGemini(p.optString("model","gemini"))))throw new IllegalArgumentException("联网构思需要选择 Gemini 4");
+    if(Boolean.TRUE.equals(p.opt("webResearch"))&&(!type.equals("plan")||!Core.isGemini(p.optString("model","gemini"))))throw new IllegalArgumentException("联网构思需要选择 Gemini");
     if(Arrays.asList("plan","write","rewrite").contains(type)){
       String model=p.optString("model","gemini");
       if(model.equals("cpa"))throw new IllegalArgumentException("CPA Opus 4.6 需连接 Tailscale 并使用电脑优先模式，请重连后提交");
-      if(!Core.isGemini(model))throw new IllegalArgumentException("本机写作请选择 Gemini 4");
+      if(!Core.isGemini(model))throw new IllegalArgumentException("本机写作请选择 Gemini");
       JSONObject b=book(required(p,"bookId",100));requireIdle(b.optString("id"));
       if(!b.optString("stage").equals(type.equals("plan")?"planning":"writing"))throw new IllegalArgumentException("请先切换到相应创作阶段");
       if(type.equals("rewrite")){
@@ -293,7 +293,7 @@ final class Studio {
     if(web)set(turn,"webResearchInstruction",required(cloud.prompts,"planningWeb",2000));
     JSONObject body=Core.googleBody(r,turn);
     if(!planning)WritingArchive.capture(db,j,chapters.size()+1,body,p.optString("instruction"),false,Core.mainlineFingerprint(chapters),Core.castFingerprint(b));
-    patch(jobId,obj("progress","Gemini 4 "+Core.googleName(model)+" · Google · "+(web?"High · 正在构思（可联网）":planning?"High · 正在构思":"Medium · 正在写作")));
+    patch(jobId,obj("progress",Core.googleLabel(model)+" · Google · "+(web?"High · 正在构思（可联网）":planning?"High · 正在构思":"Medium · 正在写作")));
     JSONObject ledger=charge(j,model,planning?"planning":"chapter");
     Cloud.Result result=generateGoogle(ledger,body,cancel,!planning);
     String recordId=id();
@@ -331,7 +331,7 @@ final class Studio {
     List<JSONObject> prefix=chapters(bookId);prefix.removeIf(c->c.optInt("number")>=number);
     String mainline=Core.mainlineFingerprint(prefix);
     JSONObject saved=WritingArchive.original(db,chapter);
-    boolean original=saved!=null&&saved.has("sha256")&&saved.optInt("number")==number&&Core.isGemini(saved.optString("model"))&&mainline.equals(saved.optString("mainline"))&&Core.castFingerprint(b).equals(saved.optString("cast"));
+    boolean original=saved!=null&&saved.has("sha256")&&saved.optInt("number")==number&&Core.isGeminiRecord(saved.optString("model"))&&mainline.equals(saved.optString("mainline"))&&Core.castFingerprint(b).equals(saved.optString("cast"));
     JSONObject oldJob=db.get("job",chapter.optString("jobId"));
     String input=oldJob==null?"按已确认设定和前文续写这一章。":object(oldJob,"params").optString("instruction","按已确认设定和前文续写这一章。");
     if(saved!=null)input=saved.optString("input",input);
@@ -344,7 +344,7 @@ final class Studio {
       body=Core.googleBody(replay,Core.turn(replay,b,prefix,memory,input,false,discussion));
     }
     WritingArchive.capture(db,j,number,body,input,false,mainline,Core.castFingerprint(b));
-    patch(jobId,obj("progress","Gemini 4 "+Core.googleName(model)+" · 正在重写第 "+number+" 章"));
+    patch(jobId,obj("progress",Core.googleLabel(model)+" · 正在重写第 "+number+" 章"));
     JSONObject ledger=charge(j,model,"rewrite");
     Cloud.Result result=generateGoogle(ledger,body,cancel,true);
     JSONObject output=ChapterOptions.split(result.text);

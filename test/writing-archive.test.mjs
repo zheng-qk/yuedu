@@ -9,7 +9,7 @@ function fixture(t){
   const store=new Store(':memory:'),calls=[];initialize(store);t.after(()=>store.close());
   const studio=new Studio(store,{}, {writer:async(model,body)=>{
     calls.push({model,body:structuredClone(body)});
-    const text=JSON.stringify(body).includes('synthetic_refusal')?'抱歉，我不能继续生成这段正文。':({gemini:'原稿', 'gemini-carbon':'碳稿', 'gemini-hydrogen':'氢稿'})[model]+'\n\n正文版本 '+calls.length+'。';
+    const text=JSON.stringify(body).includes('synthetic_refusal')?'抱歉，我不能继续生成这段正文。':({gemini:'原稿', 'gemini-helium':'氦稿','gemini-neon':'霓虹稿', 'gemini-hydrogen':'氢稿'})[model]+'\n\n正文版本 '+calls.length+'。';
     return {text,stop:'stop',assistant:{role:'model',parts:[{text,thoughtSignature:'opaque-fixture'}]}};
   }});
   const book=studio.createBook({title:'测试故事'});studio.setStage(book.id,'writing');studio.stopped=true;
@@ -20,6 +20,19 @@ function fixture(t){
   return {store,studio,book,calls,run};
 }
 
+test('a retired Carbon request can be replayed on Neon without changing the original',async t=>{
+  const {store,studio,book,calls,run}=fixture(t);
+  const j=await run('write',{model:'gemini',instruction:'旧稿'});
+  store.put('book',{...book,writerModel:'gemini-carbon'});
+  store.put('write-request',{...store.get('write-request',j.id),model:'gemini-carbon'});
+  assert.equal(studio.book(book.id).writerModel,'gemini-neon');
+  assert.throws(()=>studio.enqueue('write',{model:'gemini-carbon',bookId:book.id,instruction:'不应提交'}),/Carbon/);
+  const rewritten=await run('rewrite',{model:'gemini-neon',chapterId:j.result.chapterId});
+  assert.equal(rewritten.status,'done');
+  assert.deepEqual(calls[1].body,calls[0].body);
+  assert.equal(store.get('write-request',j.id).model,'gemini-carbon');
+});
+
 test('rewrite keeps the original, and selecting or reverting a version controls the next continuation',async t=>{
   const {store,studio,book,calls,run}=fixture(t);
   const written=await run('write',{model:'gemini',instruction:'第一章的要求'});
@@ -27,10 +40,10 @@ test('rewrite keeps the original, and selecting or reverting a version controls 
   const chapter=store.get('chapter',written.result.chapterId);
   assert.deepEqual(readWritingRequest(store,store.get('write-request',written.id)),calls[0].body);
 
-  const rewritten=await run('rewrite',{model:'gemini-carbon',chapterId:chapter.id});
+  const rewritten=await run('rewrite',{model:'gemini-helium',chapterId:chapter.id});
   assert.equal(rewritten.status,'done');
   const version=store.get('chapter-version',rewritten.result.versionId);
-  assert.equal(calls[1].model,'gemini-carbon');
+  assert.equal(calls[1].model,'gemini-helium');
   assert.deepEqual(calls[1].body,calls[0].body);
   assert.deepEqual(store.get('chapter',chapter.id),chapter);
   assert.equal(studio.chapters(book.id).length,1);

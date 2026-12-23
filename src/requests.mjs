@@ -1,10 +1,13 @@
 import {createHash} from 'node:crypto';
-import {geminiBody,geminiCost,GOOGLE_MODELS,isGemini} from './gemini.mjs';
+import {geminiBody,geminiCost,GOOGLE_MODELS,isGeminiRecord} from './gemini.mjs';
 import {NEXT_OPTIONS_INSTRUCTION} from '../public/chapter-options.js';
 import {cardsFor} from './characters.mjs';
 export const fingerprint = v => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 export const WRITER_MODELS=['cpa','ds',...Object.keys(GOOGLE_MODELS)];
+// Retired models remain readable for billing, replay and cross-device history.
+export const isWriterRecord=model=>model==='gemini-carbon'||WRITER_MODELS.includes(model);
 export function assertWriterModel(model){
+  if(model==='gemini-carbon')throw Error('Carbon 已从写作列表移除，请重新选择模型');
   if(model==='claude')throw Error('OpenRouter 已停用，请刷新页面后选择 Gemini、DeepSeek 或本机 CPA');
   if(!WRITER_MODELS.includes(model))throw Error('请选择写作模型');
 }
@@ -32,13 +35,13 @@ export function buildTurn(replay,book,chapters,memory,instruction,{mode='write',
   parts.push(mode==='plan'?`当前为构思阶段，请对话讨论，不要写章节正文。\n用户本轮想法：${instruction}`:`当前为正文阶段。依据构思对话中用户已确认的设定和已有正文，请写第 ${chapters.length+1} 章。\n本章要求：${instruction}`);
   if(mode==='write')parts.push(NEXT_OPTIONS_INSTRUCTION);
   const text=parts.join('\n\n');
-  const user=isGemini(replay.model)?{role:'user',parts:[{text}]}:{role:'user',content: isClaude(replay.model)?[{type:'text',text}]:text};
+  const user=isGeminiRecord(replay.model)?{role:'user',parts:[{text}]}:{role:'user',content: isClaude(replay.model)?[{type:'text',text}]:text};
   return {user, messages:[...replay.messages,user], seen:[...replay.seen,...incoming.map(c=>c.id)], planningSeen:[...planningSeen,...newPlanning.map(p=>p.id)], memoryVersion:memory.version,forkApplied:!!book.fork||!!replay.forkApplied,mode,chapterOptions:mode==='write',...(webResearch?{webResearch:true}:{})};
 }
 export function writerBody(replay,turn,maxTokens=16384) {
   // Append the new output contract without rewriting any historical message or signed model part.
   if(turn.chapterOptions)replay={...replay,system:replay.system+'\n\n'+NEXT_OPTIONS_INSTRUCTION};
-  if(isGemini(replay.model))return geminiBody(replay,turn,maxTokens);
+  if(isGeminiRecord(replay.model))return geminiBody(replay,turn,maxTokens);
   if(replay.model==='ds') return {model:'deepseek-flash',thinking:{type:'enabled'},reasoning_effort:'max',max_tokens:maxTokens,stream:true,stream_options:{include_usage:true},messages:[{role:'system',content:replay.system},...turn.messages]};
   // CPA translates Claude Messages to Antigravity. Use its documented low budget,
   // not OpenRouter routing or an unsupported promise of a 1h upstream cache TTL.
@@ -53,7 +56,7 @@ export function writerBody(replay,turn,maxTokens=16384) {
 export function estimateCost(model,usage,date=new Date()) {
   if(!usage) return {usd:null,basis:'unknown'};
   if(typeof usage.cost==='number') return {usd:usage.cost,basis:'provider'};
-  if(isGemini(model))return geminiCost(usage,date,model);
+  if(isGeminiRecord(model))return geminiCost(usage,date,model);
   if(model==='cpa')return {usd:null,basis:'cpa',note:'CPA / Antigravity 未返回实际金额'};
   if(model==='ds') {
     const hit=usage.prompt_cache_hit_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? 0;

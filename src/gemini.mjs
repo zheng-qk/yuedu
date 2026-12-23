@@ -1,5 +1,7 @@
-export const GOOGLE_MODELS=Object.freeze({gemini:'Argon','gemini-carbon':'Carbon','gemini-hydrogen':'Hydrogen'});
+export const GOOGLE_MODELS=Object.freeze({gemini:'Argon','gemini-helium':'Helium','gemini-hydrogen':'Hydrogen','gemini-neon':'Neon'});
 export const isGemini=model=>Object.hasOwn(GOOGLE_MODELS,model);
+export const isGeminiRecord=model=>model==='gemini-carbon'||isGemini(model);
+export const googleLabel=model=>model==='gemini-helium'?'Gemini Helium':'Gemini 4 '+(model==='gemini-carbon'?'Carbon':GOOGLE_MODELS[model]);
 export const GEMINI_MODEL='gemini-4-argon';
 export const GEMINI_LOCATION='global';
 export const geminiThinkingLevel=mode=>mode==='plan'?'HIGH':'MEDIUM';
@@ -7,7 +9,7 @@ export const geminiThinkingLevel=mode=>mode==='plan'?'HIGH':'MEDIUM';
 export function geminiEndpoint(project,model='gemini'){
   if(!/^(?:[a-z][a-z0-9-]{4,61}[a-z0-9]|[0-9]+)$/.test(String(project||'')))throw Error('请配置 Google Cloud 项目 ID 或项目编号');
   if(!isGemini(model))throw Error('未知 Google 模型');
-  const publisherModel='gemini-4-'+GOOGLE_MODELS[model].toLowerCase();
+  const publisherModel=model==='gemini-helium'?model:'gemini-4-'+GOOGLE_MODELS[model].toLowerCase();
   return `https://aiplatform.googleapis.com/v1/projects/${project}/locations/${GEMINI_LOCATION}/publishers/google/models/${publisherModel}:streamGenerateContent?alt=sse`;
 }
 
@@ -39,10 +41,14 @@ export function geminiUsage(raw){
 
 export function geminiCost(usage,date,model='gemini'){
   const introductory=new Date(date).getTime()<Date.parse('2026-12-01T00:00:00Z');
-  const hydrogen=model==='gemini-hydrogen';
-  const rate=hydrogen?{input:1.5,cached:.075,output:7.5}:introductory?{input:2,cached:.1,output:10}:{input:4,cached:.2,output:20};
+  const light=model==='gemini-hydrogen'||model==='gemini-helium';
+  const neon=model==='gemini-neon';
+  const priceDate=light?(model==='gemini-helium'?'2026-12-18':'2026-11-12'):neon?'2026-11-18':
+    introductory?(model==='gemini-carbon'?'2026-11-10':'2026-10-13'):'2026-12-01';
+  const rate=light?{input:1.5,cached:.075,output:7.5}:neon?{input:3,cached:.15,output:15}:
+    introductory?{input:2,cached:.1,output:10}:{input:4,cached:.2,output:20};
   const u=usage&&Number.isFinite(usage.prompt_tokens)?usage:geminiUsage(usage);
   if(!u)return {usd:null,basis:'unknown'};
   return {usd:((u.prompt_cache_miss_tokens??Math.max(0,(u.prompt_tokens||0)-(u.prompt_cache_hit_tokens||0)))*rate.input+(u.prompt_cache_hit_tokens||0)*rate.cached+(u.completion_tokens||0)*rate.output)/1e6,
-    basis:'estimate',priceDate:hydrogen?'2026-11-12':introductory?(model==='gemini-carbon'?'2026-11-10':'2026-10-13'):'2026-12-01',note:'Gemini 4 '+GOOGLE_MODELS[model]+' · global · 输出含思考；缓存按实际命中估算'};
+    basis:'estimate',priceDate,note:googleLabel(model)+' · global · 输出含思考；缓存按实际命中估算'};
 }

@@ -55,7 +55,7 @@ public final class DeviceStreamUiChecks extends Instrumentation {
       studio.db.put("chapter-version",obj("id","alternate-ui","bookId","stream-ui-book","chapterId","finished-chapter","number",2,"title","新的章节名","text","新的章节名\n\n重写稿正文。","model","gemini-carbon","created",now(),"nextOptions",arr(obj("title","新方向","text","从重写稿细节延续。"),obj("title","备选方向","text","保留另一条情节选项。"))));
       studio.db.put("book",set(studio.book("stream-ui-book"),"title","流式阅读测试 · 版本已保存"));
       until("document.querySelector('.page-head h1')?.textContent.includes('版本已保存')");click("[data-action=rewrite-chapter]");
-      check("true".equals(js("[...document.querySelectorAll('#rewrite-model option')].map(o=>o.value).join(',')==='gemini,gemini-carbon,gemini-hydrogen'")),"mobile rewrite offers Argon, Carbon and Hydrogen");
+      check("true".equals(js("[...document.querySelectorAll('#rewrite-model option')].map(o=>o.value).join(',')==='gemini,gemini-helium,gemini-hydrogen,gemini-neon'")),"mobile rewrite offers Argon, Helium, Hydrogen and Neon");
       click("[data-action=read-rewrite]");until("document.querySelector('#dialog .draft-reader')?.textContent.includes('重写稿正文')");
       click("[data-action=chapter-mainline][data-version=alternate-ui]");until("document.querySelector('.chapter .prose')?.textContent.includes('重写稿正文')");
       check(studio.db.get("chapter","finished-chapter").optString("text").equals(text),"selecting a rewrite leaves the original chapter stored");

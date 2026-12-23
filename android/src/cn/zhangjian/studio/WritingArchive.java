@@ -79,7 +79,7 @@ final class WritingArchive {
     if(job==null||!job.optString("type").equals("write")||job.optString("executor").equals("computer"))return null;
     String id=job.optString("id"),model=object(job,"params").optString("model","gemini"),input=object(job,"params").optString("instruction");
     JSONObject saved=db.get("write-request",id);if(saved!=null)return saved;
-    if(!Core.isGemini(model)||input.isEmpty())return null;
+    if(!Core.isGeminiRecord(model)||input.isEmpty())return null;
     int number=chapter.optInt("number");
     String marker="本章要求："+input+"\n\n"+ChapterOptions.INSTRUCTION;
     for(JSONObject replay:replays){
@@ -111,7 +111,7 @@ final class WritingArchive {
     for(JSONObject job:db.all("job")){
       String bookId=job.optString("bookId"),jobId=job.optString("id");JSONObject params=object(job,"params");
       String input=params.optString("instruction");
-      if(!job.optString("type").equals("write")||job.optString("executor").equals("computer")||Studio.pending(job)||input.isEmpty()||!Core.isGemini(params.optString("model","gemini"))||db.get("book",bookId)==null||db.get("write-request",jobId)!=null)continue;
+      if(!job.optString("type").equals("write")||job.optString("executor").equals("computer")||Studio.pending(job)||input.isEmpty()||!Core.isGeminiRecord(params.optString("model","gemini"))||db.get("book",bookId)==null||db.get("write-request",jobId)!=null)continue;
       JSONObject chapter=byJob.get(jobId);
       if(chapter!=null&&recover(db,chapter,job,replays)!=null)continue;
       int number=chapter!=null?chapter.optInt("number"):(int)chapters.stream().filter(c->bookId.equals(c.optString("bookId"))&&c.optString("created").compareTo(job.optString("created"))<=0).count()+1;

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
-import {isGemini} from './gemini.mjs';
-import {writerBody,fingerprint,buildTurn,createReplay,WRITER_MODELS} from './requests.mjs';
+import {isGemini,isGeminiRecord} from './gemini.mjs';
+import {writerBody,fingerprint,buildTurn,createReplay,isWriterRecord} from './requests.mjs';
 import {NEXT_OPTIONS_INSTRUCTION,splitChapterOutput} from '../public/chapter-options.js';
 import {effectiveChapter,mainlineFingerprint} from './chapter-mainline.mjs';
 import {castFingerprint} from './characters.mjs';
@@ -59,7 +59,7 @@ export function readWritingRequest(store,record){
 }
 
 function originalBody(job,chapter,replays){
-  if(!isGemini(job.params?.model)||!job.params?.instruction||!chapter?.text)return null;
+  if(!isGeminiRecord(job.params?.model)||!job.params?.instruction||!chapter?.text)return null;
   const marker='本章要求：'+job.params.instruction+'\n\n'+NEXT_OPTIONS_INSTRUCTION;
   for(const replay of replays){
     if(replay.bookId!==job.bookId||replay.model!==job.params.model)continue;
@@ -82,7 +82,7 @@ export function recoverWritingRequests(store){
   const books=new Set(store.all('book').map(b=>b.id));
   const replays=store.all('replay');
   for(const job of store.all('job')){
-    if(job.type!=='write'||!books.has(job.bookId)||!WRITER_MODELS.includes(job.params?.model)||!job.params?.instruction||!['done','failed','cancelled','interrupted'].includes(job.status)||store.get('write-request',job.id))continue;
+    if(job.type!=='write'||!books.has(job.bookId)||!isWriterRecord(job.params?.model)||!job.params?.instruction||!['done','failed','cancelled','interrupted'].includes(job.status)||store.get('write-request',job.id))continue;
     const chapter=chapters.get(job.id);
     const body=originalBody(job,chapter,replays);
     const number=chapter?.number||allChapters.filter(c=>c.bookId===job.bookId&&c.created<=job.created).length+1;
@@ -93,7 +93,7 @@ export function recoverWritingRequests(store){
 export function rewriteBody(store,book,chapter,chapters,planning,memory,model){
   const source=chapter.jobId&&store.get('write-request',chapter.jobId);
   const prefix=chapters.filter(c=>c.number<chapter.number),mainline=mainlineFingerprint(prefix);
-  if(source?.sha256&&isGemini(source.model)&&isGemini(model)&&source.number===chapter.number&&(source.mainline||'')===mainline&&(source.cast||'')===castFingerprint(book)){
+  if(source?.sha256&&isGeminiRecord(source.model)&&isGemini(model)&&source.number===chapter.number&&(source.mainline||'')===mainline&&(source.cast||'')===castFingerprint(book)){
     return {body:readWritingRequest(store,source),input:source.input,original:true,mainline};
   }
   const oldJob=chapter.jobId&&store.get('job',chapter.jobId);

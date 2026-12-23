@@ -29,12 +29,20 @@ public final class Core {
     List<String> names=new ArrayList<>(castFor(book));Collections.sort(names);
     return sha256(stable(stringArray(names)).getBytes(StandardCharsets.UTF_8)).substring(0,20);
   }
-  static final List<String> GOOGLE_MODELS=Collections.unmodifiableList(Arrays.asList("gemini","gemini-carbon","gemini-hydrogen"));
+  static final List<String> GOOGLE_MODELS=Collections.unmodifiableList(Arrays.asList("gemini","gemini-helium","gemini-hydrogen","gemini-neon"));
   static boolean isGemini(String model){return GOOGLE_MODELS.contains(model);}
+  static boolean isGeminiRecord(String model){return "gemini-carbon".equals(model)||isGemini(model);}
+  static String googleId(String model){
+    return "gemini-helium".equals(model)?model:"gemini-4-"+googleName(model).toLowerCase(Locale.ROOT);
+  }
+  static String googleLabel(String model){
+    return "gemini-helium".equals(model)?"Gemini Helium":"Gemini 4 "+googleName(model);
+  }
   static String googleName(String model){
     switch(model){
       case "gemini":return "Argon";
-      case "gemini-carbon":return "Carbon";
+      case "gemini-helium":return "Helium";
+      case "gemini-neon":return "Neon";
       case "gemini-hydrogen":return "Hydrogen";
       default:throw new IllegalArgumentException("未知 Google 模型");
     }
@@ -107,13 +115,14 @@ public final class Core {
   }
   public static JSONObject googleUsage(JSONObject u){int prompt=u.optInt("promptTokenCount"),cached=u.optInt("cachedContentTokenCount"),visible=u.optInt("candidatesTokenCount"),reasoning=u.optInt("thoughtsTokenCount");return obj("prompt_tokens",prompt,"prompt_cache_hit_tokens",cached,"prompt_cache_miss_tokens",Math.max(0,prompt-cached),"completion_tokens",visible+reasoning,"visible_output_tokens",visible,"reasoning_tokens",reasoning,"total_tokens",u.optInt("totalTokenCount",prompt+visible+reasoning));}
   public static JSONObject cost(String model,JSONObject u,String created){
-    if(!isGemini(model))return obj("usd",null,"basis",model.equals("cpa")?"cpa":"subscription");
+    if(!isGeminiRecord(model))return obj("usd",null,"basis",model.equals("cpa")?"cpa":"subscription");
     if(u==null)return obj("usd",null,"basis","unknown");
-    boolean promo=created.compareTo("2026-12-01")<0,hydrogen=model.equals("gemini-hydrogen");
-    double input=hydrogen?1.5:promo?2:4,cache=hydrogen?.075:promo?.1:.2,output=hydrogen?7.5:promo?10:20;
+    boolean promo=created.compareTo("2026-12-01")<0;
+    boolean light=model.equals("gemini-hydrogen")||model.equals("gemini-helium"),neon=model.equals("gemini-neon");
+    double input=light?1.5:neon?3:promo?2:4,cache=light?.075:neon?.15:promo?.1:.2,output=light?7.5:neon?15:promo?10:20;
     double hit=u.optInt("prompt_cache_hit_tokens"),miss=Math.max(0,u.optInt("prompt_tokens")-hit);
     return obj("usd",(miss*input+hit*cache+u.optInt("completion_tokens")*output)/1e6,"basis","estimate",
-      "priceDate",hydrogen?"2026-11-12":promo?(model.equals("gemini-carbon")?"2026-11-10":"2026-10-13"):"2026-12-01");
+      "priceDate",light?(model.equals("gemini-helium")?"2026-12-18":"2026-11-12"):neon?"2026-11-18":promo?(model.equals("gemini-carbon")?"2026-11-10":"2026-10-13"):"2026-12-01");
   }
   public static JSONObject modelJson(String text){String s=text.trim().replaceFirst("^```(?:json)?\\s*","").replaceFirst("\\s*```$","");try{return parse(s);}catch(Exception e){int a=s.indexOf('{'),b=s.lastIndexOf('}');if(a>=0&&b>a)return parse(s.substring(a,b+1));throw new IllegalArgumentException("模型未返回有效 JSON，原结果保存在任务草稿。");}}
   public static void validateMemory(JSONObject value,JSONObject old){

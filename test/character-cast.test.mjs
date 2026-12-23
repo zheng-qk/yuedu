@@ -25,7 +25,7 @@ test('the saved cast scopes planning, continuation, memory patches and rewrite',
   studio.setStage(book.id,'writing');
   const memory=store.get('memory','current');store.put('memory',{...memory,version:memory.version+1,cards:memory.cards.map(c=>c.name===DRACONIA.name?{...c,traits:c.traits+' 她仍然守时。'}:c)});
   const written=await run('write',{instruction:'收到来信'});
-  await run('rewrite',{chapterId:written.result.chapterId,model:'gemini-carbon'});
+  await run('rewrite',{chapterId:written.result.chapterId,model:'gemini-neon'});
   for(const body of bodies){assert.match(JSON.stringify(body),/德拉科妮娅马尔福/);assert.doesNotMatch(JSON.stringify(body),/ONLY_LEGACY_CARD|"邦邦"|"丫丫"/);}
   assert.match(JSON.stringify(bodies[1]),/她仍然守时/);
   assert.deepEqual(bodies[2],bodies[1]);

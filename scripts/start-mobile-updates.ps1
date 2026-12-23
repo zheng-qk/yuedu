@@ -6,7 +6,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'No response from the local update service.' }
   $health = $response | ConvertFrom-Json
   if ($health.service -ne 'zhangjian-mobile-updates') { throw 'Port 3221 is already used by another service.' }
-  if ($health.version -ge 6) { return }
+  if ($health.version -ge 7) { return }
   $pidFile = Join-Path $workspace 'android\private\updates.pid'
   if (-not (Test-Path -LiteralPath $pidFile)) { throw 'Port 3221 needs a managed service restart, but its PID is unavailable.' }
   $servicePid = [int]([IO.File]::ReadAllText($pidFile))

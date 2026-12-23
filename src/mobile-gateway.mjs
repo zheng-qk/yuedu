@@ -4,7 +4,7 @@ import {mergeLibrary,sharedRows,validateRows,digest,stable,SYNC_KINDS} from './m
 import {readJsonBody} from './http-json.mjs';
 import {researchCutoff,trimResearchRow} from './planning-web-history.mjs';
 import {GOOGLE_MODELS,isGemini} from './gemini.mjs';
-import {WRITER_MODELS} from './requests.mjs';
+import {isWriterRecord} from './requests.mjs';
 import {hasRequestBlob,putRequestBlob,readRequestBlob,validArchiveHash,MAX_REQUEST_BLOB} from './writing-archive.mjs';
 import {uploadedNames} from './characters.mjs';
 const active=j=>['queued','running','cancelling'].includes(j.status),imageName=name=>/^[a-f0-9-]+\.(png|jpg|webp)$/.test(name);
@@ -43,7 +43,7 @@ images(rows){const names=new Set([...uploadedNames(rows.find(r=>r.kind==='memory
         for(const value of records){
           const key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
           if(!value||!key(value.id)||!key(value.bookId)||!Number.isSafeInteger(value.number)||value.number<1||!this.store.get('book',value.bookId))throw Error('找不到续写记录所属的小说');
-          if(typeof value.created!=='string'||!WRITER_MODELS.includes(value.model))throw Error('续写记录格式无效');
+          if(typeof value.created!=='string'||!isWriterRecord(value.model))throw Error('续写记录格式无效');
           if(kind==='write-request'){
             if(typeof value.input!=='string'||value.input.length>20000||value.mainline!==undefined&&!validArchiveHash(value.mainline))throw Error('续写请求格式无效');
             if((value.sha256!==undefined||value.size!==undefined)&&!hasRequestBlob(this.store,value.sha256,value.size))throw Error('续写请求缺少完整数据');
@@ -74,7 +74,7 @@ images(rows){const names=new Set([...uploadedNames(rows.find(r=>r.kind==='memory
       if((['images','chat','memory'].includes(p.type)||(p.type==='write'&&p.illustrate))&&this.all('settings').find(s=>s.id==='app')?.mainProvider!=='codex')throw Error('电脑主助手当前不是 GPT，请在电脑设置中切回 GPT 后转发');
       if(!/^[A-Za-z0-9:_-]{1,128}$/.test(p.requestId||''))throw Error('转发任务必须包含请求标识');
       const existing=this.all('job').find(j=>j.requestId===p.requestId);if(existing)return {status:200,body:existing};
-      if(p.webResearch===true&&(!isGemini(p.model)||p.type!=='plan'))throw Error('联网构思需要选择 Google Argon、Carbon 或 Hydrogen');
+      if(p.webResearch===true&&(!isGemini(p.model)||p.type!=='plan'))throw Error('联网构思需要选择 Google Argon、Helium、Hydrogen 或 Neon');
       if(writing&&(p.webResearch===true||p.model!=='gemini'||p.type==='rewrite')){
         const supported=(await this.workstation())?.writers;
         if(p.model==='cpa'&&!supported?.cpa)return {status:409,body:{error:'电脑上的 CPA Opus 4.6 暂不可用，请检查 CPA 后重试'}};

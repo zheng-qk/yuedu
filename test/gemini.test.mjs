@@ -15,6 +15,16 @@ function eventsResponse(events){
   return new Response(new ReadableStream({start(controller){for(let i=0;i<bytes.length;i+=7)controller.enqueue(bytes.slice(i,i+7));controller.close();}}));
 }
 
+test('published Google routes and global rates keep Carbon billing read-only',()=>{
+  const usage={prompt_tokens:1000000,prompt_cache_hit_tokens:400000,completion_tokens:100000};
+  for(const [model,id,usd] of [['gemini','gemini-4-argon',4.48],['gemini-helium','gemini-helium',1.68],['gemini-hydrogen','gemini-4-hydrogen',1.68],['gemini-neon','gemini-4-neon',3.36]]){
+    assert.ok(geminiEndpoint('123456789',model).endsWith('/'+id+':streamGenerateContent?alt=sse'));
+    assert.equal(estimateCost(model,usage,new Date('2026-12-20')).usd,usd);
+  }
+  assert.throws(()=>geminiEndpoint('123456789','gemini-carbon'));
+  assert.equal(estimateCost('gemini-carbon',usage,new Date('2026-12-20')).usd,4.48);
+});
+
 test('Gemini uses project-scoped global native requests without explicit caching or sampling parameters',()=>{
   assert.equal(geminiEndpoint('123456789'),'https://aiplatform.googleapis.com/v1/projects/123456789/locations/global/publishers/google/models/gemini-4-argon:streamGenerateContent?alt=sse');
   assert.match(geminiEndpoint('novel-project-123'),/\/locations\/global\//);

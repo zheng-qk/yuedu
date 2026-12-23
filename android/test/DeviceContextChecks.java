@@ -46,9 +46,9 @@ public final class DeviceContextChecks extends Instrumentation {
       phone.api("POST",route+"/stage",obj("stage","writing"));
       JSONObject first=phone.db.put("job",obj("id","initial","bookId",bookId,"type","write","created",now(),"params",obj("bookId",bookId,"model","gemini","instruction","旧要求")));
       String chapterId=phone.write(first,new Net.Cancel()).optString("chapterId");
-      JSONObject rewrite=phone.db.put("job",obj("id","alternate","bookId",bookId,"type","rewrite","created",now(),"params",obj("bookId",bookId,"model","gemini-carbon","chapterId",chapterId)));
+      JSONObject rewrite=phone.db.put("job",obj("id","alternate","bookId",bookId,"type","rewrite","created",now(),"params",obj("bookId",bookId,"model","gemini-helium","chapterId",chapterId)));
       String versionId=phone.rewrite(rewrite,new Net.Cancel()).optString("versionId");
-      check(endpoints.get(1).contains("gemini-4-carbon:streamGenerateContent")&&Core.same(bodies.get(0),bodies.get(1)),"native Carbon rewrites using the exact Gemini request");
+      check(endpoints.get(1).contains("gemini-helium:streamGenerateContent")&&Core.same(bodies.get(0),bodies.get(1)),"native Helium rewrites using the exact Gemini request");
       check(phone.chapters(bookId).size()==1&&phone.chapters(bookId).get(0).optString("text").contains("正文版本 1"),"native rewrite preserves the original and chapter number");
       phone.api("POST",route+"/mainline",obj("chapterId",chapterId,"versionId",versionId));
       JSONObject second=phone.db.put("job",obj("id","next","bookId",bookId,"type","write","created",now(),"params",obj("bookId",bookId,"model","gemini-hydrogen","instruction","用主线续写")));

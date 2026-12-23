@@ -13,7 +13,7 @@ import {recoverImages,resolveImageReferences} from './image-recovery.mjs';
 import {reselectImagePlan,sceneSelectionContext,addImageScenes} from './image-scenes.mjs';
 import {titledChapter} from './chapter-title.mjs';
 import {researchCutoff,trimResearchDatabase} from './planning-web-history.mjs';
-import {isGemini,GOOGLE_MODELS} from './gemini.mjs';
+import {isGemini,googleLabel} from './gemini.mjs';
 import {captureWritingRequest,recoverWritingRequests,rewriteBody,isWritingRefusal} from './writing-archive.mjs';
 import {effectiveChapter,mainlineFingerprint,bookForWriting} from './chapter-mainline.mjs';
 import {splitChapterOutput} from '../public/chapter-options.js';
@@ -45,9 +45,9 @@ export class Studio {
   }
   chapters(bookId){return this.store.all('chapter').filter(c=>c.bookId===bookId).sort((a,b)=>a.number-b.number);}
   planning(bookId){return this.store.all('planning').filter(p=>p.bookId===bookId).sort((a,b)=>a.number-b.number);}
-  book(bookId){const book=this.store.get('book',bookId);if(!book)throw Error('小说不存在');return {...book,stage:this.chapters(bookId).length?'writing':book.stage||'planning',writerModel:WRITER_MODELS.includes(book.writerModel)?book.writerModel:book.writerModel?this.defaultWriter():'ds'};}
+  book(bookId){const book=this.store.get('book',bookId);if(!book)throw Error('小说不存在');return {...book,stage:this.chapters(bookId).length?'writing':book.stage||'planning',writerModel:book.writerModel==='gemini-carbon'?'gemini-neon':WRITER_MODELS.includes(book.writerModel)?book.writerModel:book.writerModel?this.defaultWriter():'ds'};}
   busy(bookId){return this.store.all('job').some(j=>j.bookId===bookId&&['queued','running','cancelling'].includes(j.status)&&['plan','write','rewrite'].includes(j.type));}
-  defaultWriter(){const saved=this.store.get('settings','app')?.defaultWriter,model=WRITER_MODELS.includes(saved)?saved:'cpa';return isClaude(model)&&(config.noClaude||config.testMode)?'ds':model==='cpa'&&!this.secrets.cpa?'ds':isGemini(model)&&(!this.secrets.gemini||!config.geminiProject||config.testMode)?'ds':model;}
+  defaultWriter(){const saved=this.store.get('settings','app')?.defaultWriter,model=saved==='gemini-carbon'?'gemini-neon':WRITER_MODELS.includes(saved)?saved:'cpa';return isClaude(model)&&(config.noClaude||config.testMode)?'ds':model==='cpa'&&!this.secrets.cpa?'ds':isGemini(model)&&(!this.secrets.gemini||!config.geminiProject||config.testMode)?'ds':model;}
   settings(){const saved=this.store.get('settings','app');return {...saved,defaultWriter:WRITER_MODELS.includes(saved.defaultWriter)?saved.defaultWriter:this.defaultWriter()};}
   saveSettings(p){
     if(!['codex','ds'].includes(p.mainProvider))throw Error('请选择主 agent 模型');
@@ -121,7 +121,7 @@ export class Studio {
     if(['write','plan','rewrite'].includes(type)){
       const b=this.book(p.bookId);if(this.busy(p.bookId))throw Error('这本小说已有写作任务或构思对话，等待完成后再继续');
       assertWriterModel(p.model);
-      if(p.webResearch===true&&(type!=='plan'||!isGemini(p.model)))throw Error('联网构思需要选择 Google Argon、Carbon 或 Hydrogen');
+      if(p.webResearch===true&&(type!=='plan'||!isGemini(p.model)))throw Error('联网构思需要选择 Google Argon、Helium、Hydrogen 或 Neon');
       if(isClaude(p.model)&&(config.noClaude||config.testMode))throw Error('当前服务为测试模式，Claude 调用已禁用（含 CPA）');
       if(isGemini(p.model)&&config.testMode)throw Error('当前服务为测试模式，Gemini 调用已禁用');
       if(type==='plan'&&b.stage!=='planning')throw Error('本书已进入正文阶段');
@@ -202,7 +202,7 @@ export class Studio {
   async runAuthor(j,body,signal,mode,{webResearch=false}={}){
     const {model}=j.params;
     if(model==='ds'&&JSON.stringify(body).length>700000)throw Error('会话接近保守上下文上限。请先手动更新摘要，再在小说菜单中新建上下文，以免截断前文。');
-    const modelLabel=model==='ds'?'DeepSeek · Max':isGemini(model)?`Gemini 4 ${GOOGLE_MODELS[model]} · Google · ${mode==='plan'?'High':'Medium'}`:'Opus 4.6 · 本机 CPA · Low';
+    const modelLabel=model==='ds'?'DeepSeek · Max':isGemini(model)?`${googleLabel(model)} · Google · ${mode==='plan'?'High':'Medium'}`:'Opus 4.6 · 本机 CPA · Low';
     const activity=webResearch?'正在构思（可联网）':({plan:'正在构思',write:'正在写作',rewrite:'正在重写'})[mode];
     this.patchJob(j.id,{progress:`${modelLabel} · ${activity}`,requestFingerprint:fingerprint(body)});
     const l=this.beginCharge(j,model,mode==='plan'?'planning':mode==='rewrite'?'rewrite':'chapter');let result;

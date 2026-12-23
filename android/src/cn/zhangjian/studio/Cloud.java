@@ -71,7 +71,7 @@ final class Cloud {
   }
   Result google(String model,JSONObject body,Net.Cancel cancel,Consumer<Result> onUpdate)throws Exception {
     JSONObject credentials=object(vault.read(),"google");String project=required(credentials,"project",150);if(!project.matches("[A-Za-z0-9._:-]+"))throw new IOException("Google 项目 ID 格式不正确");String key=required(credentials,"key",300);
-    String url="https://aiplatform.googleapis.com/v1/projects/"+project+"/locations/global/publishers/google/models/gemini-4-"+Core.googleName(model).toLowerCase(Locale.ROOT)+":streamGenerateContent?alt=sse";
+    String url="https://aiplatform.googleapis.com/v1/projects/"+project+"/locations/global/publishers/google/models/"+Core.googleId(model)+":streamGenerateContent?alt=sse";
     Result result=new Result();long start=System.currentTimeMillis();
     try{streaming.receive(url,body,Net.headers("Content-Type","application/json","x-goog-api-key",key,"Accept","text/event-stream"),cancel,event->{
       googleEvent(result,event);
