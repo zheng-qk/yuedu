@@ -23,8 +23,19 @@ final class Cloud {
   Cloud(Context c,Streaming transport){this(c,transport,Net::imageJson);}
   Cloud(Context c,Streaming transport,ImageTransport images){context=c;streaming=transport;imageTransport=images;vault=new Vault(c);try{prompts=parse(asset("prompts.json"));references=BundledReferences.load(c,asset("references.json"));JSONObject seed=parse(asset("bootstrap.json"));if(object(vault.read(),"google").optString("key").isEmpty()&&!seed.optString("key").isEmpty())vault.put("google",seed);}catch(Exception e){throw new IllegalStateException("无法加载应用配置",e);}auth=new DeviceAuth(vault,refreshLock);}
   String asset(String name)throws Exception {try(InputStream in=context.getAssets().open(name)){return new String(Net.read(in,8*1024*1024),StandardCharsets.UTF_8);}}
-  boolean googleReady(){JSONObject c=object(vault.read(),"google");return !c.optString("key").isEmpty()&&!c.optString("project").isEmpty();}
-  boolean signedIn(){return !object(vault.read(),"codex").optString("refresh").isEmpty();}
+  // Cache only readiness flags. The credential values remain in the vault.
+  private long readinessVersion=-1;
+  private boolean googleConfigured,subscriptionConfigured;
+  private void refreshReadiness(){
+    long version=vault.revision;
+    if(readinessVersion==version)return;
+    JSONObject data=vault.read(),c=object(data,"google");
+    googleConfigured=!c.optString("key").isEmpty()&&!c.optString("project").isEmpty();
+    subscriptionConfigured=!object(data,"codex").optString("refresh").isEmpty();
+    readinessVersion=version;
+  }
+  synchronized boolean googleReady(){refreshReadiness();return googleConfigured;}
+  synchronized boolean signedIn(){refreshReadiness();return subscriptionConfigured;}
   JSONObject publicAuth(){return set(auth.publicState(),"signedIn",signedIn());}
   JSONObject startAuth()throws Exception {return set(auth.start(),"signedIn",signedIn());}
   void resumeAuth(){auth.resume();}

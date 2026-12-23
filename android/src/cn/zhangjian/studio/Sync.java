@@ -31,7 +31,20 @@ final class Sync {
   boolean remoteWriterAvailable(String model){return remoteWriters.optBoolean(model);}
   boolean remotePlanningWeb(){return remoteWriters.optBoolean("planningWeb");}
   boolean remoteChapterRewrite(){return remoteWriters.optBoolean("chapterRewrite");}
-  JSONObject status(){JSONArray conflicts=arr();for(JSONObject c:studio.db.all("sync-conflict"))if(c.optString("status").equals("open"))conflicts.put(c);return obj("online",online,"running",running,"mode",mode,"message",message,"error",error,"lastSync",lastSync,"conflicts",conflicts,"autoSync",autoSyncEnabled(),"remoteActive",remoteActive,"executor",usingComputer()?"computer":"phone","checking",mode.equals("auto")&&checked==0);}
+  private long conflictVersion=-1,receiptVersion=-1;
+  private JSONArray openConflicts;
+  private boolean uncertain;
+  private JSONArray conflicts(){synchronized(studio.db){
+    long version=studio.db.version("sync-conflict");
+    if(version!=conflictVersion){
+      JSONArray open=arr();
+      for(JSONObject c:studio.db.all("sync-conflict"))if(c.optString("status").equals("open"))open.put(c);
+      openConflicts=open;conflictVersion=version;
+    }
+    return openConflicts;
+  }}
+  String uiRevision(){return mode+":"+online+":"+(checked==0)+":"+running+":"+lastSync+":"+remoteWriters;}
+  JSONObject status(){JSONArray conflicts=conflicts();return obj("online",online,"running",running,"mode",mode,"message",message,"error",error,"lastSync",lastSync,"conflicts",conflicts,"autoSync",autoSyncEnabled(),"remoteActive",remoteActive,"executor",usingComputer()?"computer":"phone","checking",mode.equals("auto")&&checked==0);}
   void options(JSONObject p){
     String selected=p.optString("mode",mode);if(!Arrays.asList("auto","phone").contains(selected))throw new IllegalArgumentException("请选择电脑优先或本机执行");
     mode=selected;SharedPreferences.Editor saved=prefs.edit().putString("mode",mode);
@@ -59,20 +72,43 @@ final class Sync {
     }finally{checked=System.currentTimeMillis();}
   }
   void tick(){
-    if(!foreground||running||System.currentTimeMillis()-checked<(hasRemotePending()?3000:15000)||!polling.compareAndSet(false,true))return;
+    if(!foreground||running||polling.get())return;
+    if(transport==null&&baseUrl.isEmpty()){checked=System.currentTimeMillis();return;}
+    long elapsed=System.currentTimeMillis()-checked;
+    if(elapsed<3000||elapsed<15000&&!hasRemotePending()||!polling.compareAndSet(false,true))return;
     worker.execute(()->{try{
       // A queued foreground check can become obsolete before its worker starts.
-      if(!foreground)return;boolean wasOnline=online;if(!probe())return;pollRemote();
+      if(!foreground)return;boolean wasOnline=online;if(!probe())return;if(hasRemotePending())pollRemote();
       if(!foreground||!autoSyncEnabled())return;
       if(studio.hasLocalWork()||remoteActive>0){message="有任务正在执行，完成后自动合并两端内容。";reconcileRequested.set(true);return;}
       boolean requested=reconcileRequested.getAndSet(false);
       if(!requested&&wasOnline&&System.currentTimeMillis()-lastSync<15000)return;
-      JSONObject base=SyncBaseline.read(studio.db);
-      if(prefs.getInt("utf8Repair",0)<1||base==null||!remoteRevision.equals(base.optString("revision"))||!equivalent(studio.db.shared(),array(base,"rows"))||writingChanged())synchronizeLibrary();
+      if(prefs.getInt("utf8Repair",0)<1||libraryChanged()||writingChanged())synchronizeLibrary();
       else{error="";message="两端内容一致；有变化时自动合并。";}
     }catch(Exception e){error=clean(e);reconcileRequested.set(true);}finally{polling.set(false);}});
   }
-  boolean hasRemotePending(){for(JSONObject j:studio.db.all("job"))if(j.optString("executor").equals("computer")&&Studio.pending(j))return true;return false;}
+  boolean hasRemotePending(){synchronized(studio.db){
+    if(studio.db.hasPending(true))return true;
+    // A crash can leave a receipt without its relay job. Recover these too.
+    long version=studio.db.version("remote-request");
+    if(version!=receiptVersion){
+      uncertain=studio.db.all("remote-request").stream().anyMatch(r->Arrays.asList("sending","uncertain").contains(r.optString("status")));
+      receiptVersion=version;
+    }
+    return uncertain;
+  }}
+  private long comparedVersion=-1;
+  private String comparedRemote="";
+  // Called by the single sync worker. Cache only a proven equality, keyed by both sides.
+  boolean libraryChanged(){
+    long version=studio.db.version("book","chapter","planning","memory","ledger","chat","sync-conflict","sync-base","sync-base-part");
+    String revision=remoteRevision;
+    if(version==comparedVersion&&revision.equals(comparedRemote))return false;
+    JSONObject base=SyncBaseline.read(studio.db);
+    if(base==null||!revision.equals(base.optString("revision"))||!equivalent(studio.db.shared(),array(base,"rows")))return true;
+    comparedVersion=version;comparedRemote=revision;
+    return false;
+  }
   private boolean writingChanged(){
     return !remoteWritingRevision.isEmpty()&&(!prefs.getBoolean("writingHistoryRecovered",false)
       ||!remoteWritingRevision.equals(prefs.getString("writingRevision",""))
@@ -187,7 +223,7 @@ final class Sync {
   }
   void saveRemote(JSONObject job){if(job.optString("id").isEmpty())return;studio.db.put("job",merge(job,obj("executor","computer","remoteOffline",false)));String request=job.optString("requestId");JSONObject receipt=studio.db.get("remote-request",request);if(receipt!=null){studio.db.remove("job",receipt.optString("pendingId","relay-"+request));studio.db.put("remote-request",obj("id",request,"status","accepted","jobId",job.optString("id")));}}
   JSONObject jobAction(String id,String action,JSONObject p)throws Exception {JSONObject job=studio.db.get("job",id);if(job==null||!job.optString("executor").equals("computer"))return null;if(!probe())throw new IOException("这项任务在电脑执行，重连后才能停止或重试；手机不会另起一份。");if(id.startsWith("relay-")){pollRemote();JSONObject receipt=studio.db.get("remote-request",job.optString("remoteRequestId",job.optString("requestId")));if(receipt==null||receipt.optString("jobId").isEmpty())throw new IOException("电脑仍未确认任务编号，请保留该任务并稍后重连");id=receipt.optString("jobId");}try{JSONObject result=through("POST","/api/jobs/"+id+"/"+action,p);if(result.has("type"))saveRemote(result);else pollRemote();return result;}catch(IllegalArgumentException e){throw e;}catch(Exception e){throw new Uncertain("电脑尚未确认操作，重连后按原请求确认；不会在手机重复执行。");}}
-  void pollRemote()throws Exception {JSONArray jobs=arr(),requests=arr();for(JSONObject j:studio.db.all("job"))if(j.optString("executor").equals("computer")&&Studio.pending(j)&&!j.optString("id").startsWith("relay-"))jobs.put(j.optString("id"));for(JSONObject r:studio.db.all("remote-request")){JSONObject job=studio.db.get("job",r.optString("jobId"));if(Arrays.asList("sending","uncertain").contains(r.optString("status"))||(job!=null&&Studio.pending(job)))requests.put(r.optString("id"));}JSONObject result=request("/sync/poll",obj("jobIds",jobs,"requestIds",requests));Set<String> changedBooks=new HashSet<>();
+  void pollRemote()throws Exception {JSONArray jobs=arr(),requests=arr();for(JSONObject j:studio.db.pendingJobs())if(j.optString("executor").equals("computer")&&Studio.pending(j)&&!j.optString("id").startsWith("relay-"))jobs.put(j.optString("id"));for(JSONObject r:studio.db.all("remote-request")){JSONObject job=studio.db.get("job",r.optString("jobId"));if(Arrays.asList("sending","uncertain").contains(r.optString("status"))||(job!=null&&Studio.pending(job)))requests.put(r.optString("id"));}JSONObject result=request("/sync/poll",obj("jobIds",jobs,"requestIds",requests));Set<String> changedBooks=new HashSet<>();
     for(JSONObject job:list(array(result,"jobs"))){JSONObject previous=studio.db.get("job",job.optString("id"));if(previous==null||!previous.optString("status").equals(job.optString("status"))||array(object(previous,"result"),"images").length()!=array(object(job,"result"),"images").length()){String book=job.optString("bookId","");if(!book.isEmpty()&&!book.equals("null"))changedBooks.add(book);}saveRemote(job);}
     for(String id:changedBooks){JSONObject detail=through("GET","/api/books/"+id,obj());if(studio.db.get("book",id)==null)studio.db.put("book",object(detail,"book"));for(JSONObject chapter:list(array(detail,"chapters"))){JSONObject existing=studio.db.get("chapter",chapter.optString("id"));if(existing==null)studio.db.put("chapter",chapter);else if(existing.optString("text").equals(chapter.optString("text"))){Map<String,JSONObject> images=new LinkedHashMap<>();for(JSONObject image:list(array(existing,"images")))images.put(image.optString("id"),image);for(JSONObject image:list(array(chapter,"images")))images.put(image.optString("id"),image);studio.db.put("chapter",set(existing,"images",of(images.values())));}}for(JSONObject round:list(array(detail,"planning")))if(studio.db.get("planning",round.optString("id"))==null)studio.db.put("planning",round);}
     for(JSONObject receipt:list(array(result,"receipts")))if(receipt.optString("status").equals("rejected")){JSONObject local=studio.db.get("remote-request",receipt.optString("id"));if(local!=null&&!local.optString("pendingId").isEmpty()){studio.patch(local.optString("pendingId"),obj("status","failed","error",receipt.optString("error","电脑未接受请求"),"ended",now()));studio.db.put("remote-request",merge(local,obj("status","rejected")));}}

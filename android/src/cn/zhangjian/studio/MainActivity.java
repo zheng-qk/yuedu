@@ -131,6 +131,8 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public void setTheme(String theme){if(!theme.equals("light")&&!theme.equals("dark"))return;getSharedPreferences("appearance",0).edit().putString("theme",theme).apply();runOnUiThread(()->applyTheme(theme));}
     @JavascriptInterface public void request(String id,String method,String path,String body){if(!id.matches("[A-Za-z0-9-]{1,80}")||!path.matches("/api/[A-Za-z0-9/_-]+")||!Arrays.asList("GET","POST").contains(method)||body.length()>4*1024*1024)return;bridgePool.execute(()->{int status=200;Object result;try{JSONObject p=body.isEmpty()?obj():parse(body);
       if(path.equals("/api/state")&&method.equals("GET")){studio.sync.tick();result=studio.state();}
+      else if(path.equals("/api/mobile/revision")&&method.equals("GET")){studio.sync.tick();result=obj("revision",studio.uiRevision());}
+      else if(path.equals("/api/mobile/status")&&method.equals("GET"))result=obj("mobile",studio.mobileStatus());
       else if(path.equals("/api/jobs")&&method.equals("POST"))result=studio.sync.submit(p);
       else if(path.matches("/api/jobs/[^/]+/(cancel|retry)")&&method.equals("POST")){String[] parts=path.split("/");JSONObject remote=studio.sync.jobAction(parts[3],parts[4],p);result=remote!=null?remote:studio.api(method,path,p);}
       else if(path.equals("/api/mobile/sync/start")&&method.equals("POST"))result=studio.sync.synchronizeLibrary();
@@ -147,7 +149,8 @@ public final class MainActivity extends Activity {
       else if(path.equals("/api/mobile/network/settings")&&method.equals("POST")){runOnUiThread(()->{try{startActivity(new Intent(Settings.ACTION_VPN_SETTINGS));}catch(ActivityNotFoundException e){startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));}});result=obj("ok",true);}
       else if(path.equals("/api/mobile/tts/settings")&&method.equals("POST")){runOnUiThread(()->{try{startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}});result=obj("ok",true);}
       else result=studio.api(method,path,p);
-    }catch(Exception e){status=e instanceof Sync.Uncertain?503:400;result=obj("error",clean(e));}final int code=status;final String json=result.toString();runOnUiThread(()->{if(!destroyed&&web!=null)web.evaluateJavascript("window.__nativeResult("+JSONObject.quote(id)+","+code+","+JSONObject.quote(json)+")",null);});});}
+    }catch(Exception e){status=e instanceof Sync.Uncertain?503:400;result=obj("error",clean(e));}final int code=status;final String script="window.__nativeResult("+JSONObject.quote(id)+","+code+","+JSONObject.quote(result.toString())+")";
+      runOnUiThread(()->{if(!destroyed&&web!=null)web.evaluateJavascript(script,null);});});}
   }
   void saveAs(File file,String mime){runOnUiThread(()->{exporting=file;Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(mime).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,file.getName());startActivityForResult(intent,SAVE);});}
   void importReference(String character,Uri uri){

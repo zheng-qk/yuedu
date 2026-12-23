@@ -3,12 +3,33 @@ export const audioTime = value => {const n = Math.max(0, Math.floor(Number(value
 export class AudioNarrator {
   constructor({api, onChange = () => {}}) {
     this.api = api; this.onChange = onChange; this.state = {supported:true, status:'idle', title:'', chapterId:null, rate:1, voiceId:'', voices:[], time:0, duration:0, url:'', error:''}; this.reading = false;
-    this.timer = setInterval(() => this.poll(), 1000); document.addEventListener('visibilitychange', () => {if (!document.hidden) this.poll();});
+    this.timer = setTimeout(() => this.poll(), 0);
+    document.addEventListener('visibilitychange', () => {
+      clearTimeout(this.timer);
+      if (!document.hidden) this.poll();
+    });
   }
   get snapshot() {return this.state;}
   get chapterId() {return this.state.chapterId;}
-  async poll() {if (document.hidden || this.reading) return; this.reading = true; try {this.state = await this.api('/api/narration'); this.onChange();} catch {} finally {this.reading = false;}}
-  async command(action, data = {}) {try {await this.api('/api/narration', {action, ...data}); await this.poll();} catch (e) {this.state.error = e.message; this.state.status = 'error'; this.onChange();}}
+  async poll() {
+    if (document.hidden) return;
+    if (this.reading) {this.again = true; return;}
+    clearTimeout(this.timer);
+    this.reading = true;
+    let retry = false;
+    try {this.state = await this.api('/api/narration'); this.onChange();}
+    catch {retry = true;}
+    finally {
+      this.reading = false;
+      // Native commands run on the main looper. Recheck after dispatch even if
+      // the first snapshot still said idle. Paused playback can resume externally.
+      const delay = this.again ? 0 : this.followUp ? 500 : retry ? 5000 : this.state.initializing ? 2000 :
+        ['idle','done','error'].includes(this.state.status) ? 0 : 1000;
+      if (!document.hidden && (this.again || delay)) this.timer = setTimeout(() => this.poll(), delay);
+      this.again = this.followUp = false;
+    }
+  }
+  async command(action, data = {}) {try {await this.api('/api/narration', {action, ...data}); this.followUp = true; await this.poll();} catch (e) {this.state.error = e.message; this.state.status = 'error'; this.onChange();}}
   start(chapter) {return this.command('start', chapter);}
   toggle() {return this.command('toggle');}
   stop() {return this.command('stop');}

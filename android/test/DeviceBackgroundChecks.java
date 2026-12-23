@@ -17,7 +17,8 @@ import static cn.zhangjian.studio.Json.*;
 /** Emulator-only: real foreground service + SQLite + timed TCP/SSE fixture; never calls a model. */
 public final class DeviceBackgroundChecks extends Instrumentation {
   Studio studio;MainActivity activity;JSONArray previous;int checks;boolean truncate;AtomicInteger requests=new AtomicInteger();
-  public void onCreate(Bundle args){start();}
+  boolean loopback;
+  public void onCreate(Bundle args){loopback="true".equals(args.getString("loopback"));start();}
   void check(boolean value,String label){if(!value)throw new AssertionError(label);checks++;}
   void until(BooleanSupplier test)throws Exception {long end=System.currentTimeMillis()+40000;while(!test.getAsBoolean()){if(System.currentTimeMillis()>end)throw new AssertionError("Timed out waiting for background work");Thread.sleep(100);}}
   void shell(String command)throws Exception {try(ParcelFileDescriptor pipe=getUiAutomation().executeShellCommand(command);InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(pipe)){Net.read(in,65536);}}
@@ -27,7 +28,7 @@ public final class DeviceBackgroundChecks extends Instrumentation {
     if(!Build.FINGERPRINT.contains("generic")&&!Build.MODEL.contains("sdk"))throw new IllegalStateException("Emulator only");
     getTargetContext().getSharedPreferences("computer-sync",0).edit().putBoolean("enabled",false).putString("mode","phone").commit();
     Cloud provider=new Cloud(getTargetContext(),(url,body,headers,cancel,event)->{
-      requests.incrementAndGet();try(Socket socket=new Socket()){socket.connect(new InetSocketAddress("10.0.2.2",3225),5000);socket.setSoTimeout(10000);socket.getOutputStream().write(("GET /stream"+(truncate?"?truncate=1":"")+" HTTP/1.0\r\nHost: fixture\r\n\r\n").getBytes(StandardCharsets.UTF_8));BufferedReader reader=new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.UTF_8));String line;while((line=reader.readLine())!=null&&!line.isEmpty()){}Net.parseSse(reader,data->{cancel.check();event.accept(parse(data));});}
+      requests.incrementAndGet();try(Socket socket=new Socket()){socket.connect(new InetSocketAddress(loopback?"127.0.0.1":"10.0.2.2",3225),5000);socket.setSoTimeout(10000);socket.getOutputStream().write(("GET /stream"+(truncate?"?truncate=1":"")+" HTTP/1.0\r\nHost: fixture\r\n\r\n").getBytes(StandardCharsets.UTF_8));BufferedReader reader=new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.UTF_8));String line;while((line=reader.readLine())!=null&&!line.isEmpty()){}Net.parseSse(reader,data->{cancel.check();event.accept(parse(data));});}
     });
     studio=new Studio(getTargetContext(),provider);Field singleton=Studio.class.getDeclaredField("singleton");singleton.setAccessible(true);singleton.set(null,studio);previous=studio.db.exportAll();studio.db.importAll(arr());studio.initialize();
     studio.db.put("book",obj("id","background-book","title","锁屏测试","premise","测试","style","自然","stage","writing","epoch","background-epoch"));

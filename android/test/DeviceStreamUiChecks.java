@@ -17,6 +17,11 @@ public final class DeviceStreamUiChecks extends Instrumentation {
     studio.db.put("book",obj("id","stream-ui-book","title","流式阅读测试","stage","writing","premise","只读测试","epoch","test"));studio.db.put("chapter",obj("id","saved-chapter","bookId","stream-ui-book","number",1,"title","已完成章节","text","已经保存的章节正文。","images",arr(),"model","gemini"));
     activity=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));until("!!document.querySelector('[data-page=library]')");
     js("window.__oldPage=true;localStorage.setItem('page','library');localStorage.removeItem('book');location.reload()");until("!window.__oldPage && !!document.querySelector('[data-book=stream-ui-book]')");
+    // Observe bridge replies, including scheduled polls captured before this test.
+    js("window.__counts={state:0,revision:0};window.__deliver=window.__nativeResult;window.__nativeResult=(id,code,body)=>{const data=JSON.parse(body);if(data.books&&data.mobile)window.__counts.state++;if(data.revision)window.__counts.revision++;window.__deliver(id,code,body)}");
+    until("window.__counts.revision>=2");
+    check("0".equals(js("window.__counts.state")),"idle reader should not reload entire state");
+    result.putString("idlePolls",js("window.__counts"));
     text="第二章\n\n"+paragraphs(1,35);studio.db.put("job",obj("id","stream-ui-job","bookId","stream-ui-book","type","write","status","running","created",now(),"partial",text,"params",obj("model","gemini","instruction","synthetic fixture")));
     click("[data-book=stream-ui-book]");until("document.querySelector('#live-text')?.textContent.includes('第 35 段')");
     JSONArray drift=arr();int next=36;

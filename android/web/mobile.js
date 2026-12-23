@@ -31,7 +31,7 @@
     const mount = document.getElementById('mobile-panel'); if (!mount || busy || document.hidden) return;
     busy = true;
     try {
-      const state = await call('/api/state'), a = state.mobile.auth, u = state.mobile.update, s = state.mobile.sync;
+      const state = await call('/api/mobile/status'), a = state.mobile.auth, u = state.mobile.update, s = state.mobile.sync;
       const b=state.mobile.background||{};
       const key = JSON.stringify([a, u, s, b, state.mobile.localGoogle]);
       if (mount === mounted && key === stamp) return; mounted = mount; stamp = key;

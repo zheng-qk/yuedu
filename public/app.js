@@ -497,6 +497,10 @@ document.addEventListener('input',e=>{
 });
 async function copy(text){let copied=false;if(window.NativeStudio?.copyText)copied=window.NativeStudio.copyText(String(text||''));else{if(navigator.clipboard&&window.isSecureContext)try{await navigator.clipboard.writeText(text||'');copied=true;}catch{}if(!copied){const focused=document.activeElement,area=document.createElement('textarea');area.value=text||'';area.readOnly=true;area.style.cssText='position:fixed;left:0;top:0;opacity:0';document.body.append(area);area.select();copied=document.execCommand('copy');area.remove();focused?.focus({preventScroll:true});}}if(!copied)throw Error('复制失败，请选中文字后复制');toast('已复制');}
 async function poll(){if(polling||document.hidden)return;polling=true;try{
+  if(state?.mobile?.revision&&online&&!pendingRender&&!activeJobs().length&&!requestApi.pending().length){
+    const revision=state.mobile.revision;
+    if((await api('/api/mobile/revision')).revision===revision)return;
+  }
   const next=await api('/api/state');const newlyFailed=next.jobs.find(j=>['write','plan','rewrite','images'].includes(j.type)&&j.status==='failed'&&state?.jobs.some(old=>old.id===j.id&&['queued','running','cancelling'].includes(old.status)));state=next;online=true;requestApi.reconcile(state);paintConnection();if(newlyFailed)toast(types[newlyFailed.type]+'未完成：'+jobMessage(newlyFailed));const changed=stateSignature()!==signature;
   paintQuota();void loadCpaQuota();
   if(changed){signature=stateSignature();pendingRender=true;if(page==='art')artData=await api('/api/local-images');if(selectedBook&&state.books.some(b=>b.id===selectedBook))bookData=await api(`/api/books/${selectedBook}`);}
