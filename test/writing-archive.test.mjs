@@ -20,6 +20,18 @@ function fixture(t){
   return {store,studio,book,calls,run};
 }
 
+test('rewrite changes only the selected thinking level in the archived Google input',async t=>{
+  const {store,run,calls}=fixture(t);
+  const first=await run('write',{model:'gemini',instruction:'旧稿',thinkingLevel:'HIGH'});
+  const original=structuredClone(calls[0].body);
+  const next=await run('rewrite',{model:'gemini-helium',chapterId:first.result.chapterId,thinkingLevel:'XHIGH'});
+  assert.equal(next.status,'done');
+  assert.deepEqual(readWritingRequest(store,store.get('write-request',first.id)),original);
+  original.generationConfig.thinkingConfig.thinkingLevel='XHIGH';
+  assert.deepEqual(calls[1].body,original);
+  assert.deepEqual(readWritingRequest(store,store.get('write-request',next.id)),original);
+});
+
 test('a retired Carbon request can be replayed on Neon without changing the original',async t=>{
   const {store,studio,book,calls,run}=fixture(t);
   const j=await run('write',{model:'gemini',instruction:'旧稿'});

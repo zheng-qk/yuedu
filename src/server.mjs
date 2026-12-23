@@ -11,7 +11,7 @@ import {queueView} from './job-queue.mjs';
 import {NarrationAudio,serveAudio} from './narration-audio.mjs';
 import {readJsonBody,readBody} from './http-json.mjs';
 import {withDraconia,addCharacterReference,MAX_REFERENCE_BYTES} from './characters.mjs';
-import {GOOGLE_MODELS} from './gemini.mjs';
+import {GOOGLE_MODELS,thinkingLevels} from './gemini.mjs';
 import {readWritingRequest} from './writing-archive.mjs';
 import {effectiveChapter,mainlineFingerprint,bookForWriting} from './chapter-mainline.mjs';
 const store=new Store(path.join(DATA,'novel.sqlite'));initialize(store);
@@ -72,7 +72,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,{books:studio.books(),memory:store.get('memory','current'),settings:studio.settings(),references:references(store).filter(r=>!r.legacy).map(({path,...r})=>r),
         jobs:jobs.slice(-40).reverse().map(job=>jobSummary(job,jobs)),mobileSync:store.get('mobile-sync-state','app')||{lastSync:null},
         chat:store.all('chat').slice(-30),ledger:ledger.slice(-120).reverse(),cpaQuota:cpaQuota.peek(),totals:{usd:ledger.filter(l=>l.model!=='cpa').reduce((a,l)=>a+(l.cost?.usd||0),0),unknown:ledger.filter(l=>l.model!=='cpa'&&l.cost?.basis==='unknown').length,subscription:ledger.filter(l=>l.cost?.basis==='subscription').length},
-        connections:{ds:!!secrets.deepseek,...googleConnections(),planningWeb:googleReady(),chapterRewrite:true,claude:false,cpa:!!secrets.cpa&&!config.noClaude&&!config.testMode,defaultWriter:studio.defaultWriter(),subscription:await stat(config.piAuth).then(()=>true,()=>false),testMode:config.testMode,phoneUrl:`http://${config.tailHost}:${config.port}`}});
+        connections:{thinkingLevels,ds:!!secrets.deepseek,...googleConnections(),planningWeb:googleReady(),chapterRewrite:true,claude:false,cpa:!!secrets.cpa&&!config.noClaude&&!config.testMode,defaultWriter:studio.defaultWriter(),subscription:await stat(config.piAuth).then(()=>true,()=>false),testMode:config.testMode,phoneUrl:`http://${config.tailHost}:${config.port}`}});
     }
     if(method==='GET'&&route.startsWith('/api/books/')) {
       const parts=route.split('/'),bookId=parts[3],book=studio.book(bookId),chapters=studio.chapters(bookId);

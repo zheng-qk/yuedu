@@ -32,6 +32,26 @@ public final class Core {
   static final List<String> GOOGLE_MODELS=Collections.unmodifiableList(Arrays.asList("gemini","gemini-helium","gemini-hydrogen","gemini-neon"));
   static boolean isGemini(String model){return GOOGLE_MODELS.contains(model);}
   static boolean isGeminiRecord(String model){return "gemini-carbon".equals(model)||isGemini(model);}
+  static List<String> thinkingLevels(String model){
+    if(!isGemini(model))return Collections.emptyList();
+    List<String> levels=new ArrayList<>();
+    if(model.equals("gemini-helium"))levels.add("MINIMAL");
+    levels.addAll(Arrays.asList("LOW","MEDIUM","HIGH"));
+    if(!model.equals("gemini"))levels.add("XHIGH");
+    return levels;
+  }
+  static String requestedThinking(JSONObject params,boolean planning){
+    String level=params.optString("thinkingLevel",planning?"HIGH":"MEDIUM");
+    if(!thinkingLevels(params.optString("model","gemini")).contains(level))
+      throw new IllegalArgumentException("当前模型不支持所选推理强度，请重新选择");
+    return level;
+  }
+  static String applyThinking(JSONObject body,JSONObject params,boolean planning){
+    String level=requestedThinking(params,planning);
+    JSONObject generation=object(body,"generationConfig"),thinking=object(generation,"thinkingConfig");
+    set(body,"generationConfig",set(generation,"thinkingConfig",set(thinking,"thinkingLevel",level)));
+    return level;
+  }
   static String googleId(String model){
     return "gemini-helium".equals(model)?model:"gemini-4-"+googleName(model).toLowerCase(Locale.ROOT);
   }

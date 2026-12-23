@@ -13,7 +13,7 @@ import {recoverImages,resolveImageReferences} from './image-recovery.mjs';
 import {reselectImagePlan,sceneSelectionContext,addImageScenes} from './image-scenes.mjs';
 import {titledChapter} from './chapter-title.mjs';
 import {researchCutoff,trimResearchDatabase} from './planning-web-history.mjs';
-import {isGemini,googleLabel} from './gemini.mjs';
+import {isGemini,googleLabel,requestedThinking,applyThinking} from './gemini.mjs';
 import {captureWritingRequest,recoverWritingRequests,rewriteBody,isWritingRefusal} from './writing-archive.mjs';
 import {effectiveChapter,mainlineFingerprint,bookForWriting} from './chapter-mainline.mjs';
 import {splitChapterOutput} from '../public/chapter-options.js';
@@ -121,6 +121,7 @@ export class Studio {
     if(['write','plan','rewrite'].includes(type)){
       const b=this.book(p.bookId);if(this.busy(p.bookId))throw Error('这本小说已有写作任务或构思对话，等待完成后再继续');
       assertWriterModel(p.model);
+      if(p.thinkingLevel!==undefined)requestedThinking(p.model,type,p.thinkingLevel);
       if(p.webResearch===true&&(type!=='plan'||!isGemini(p.model)))throw Error('联网构思需要选择 Google Argon、Helium、Hydrogen 或 Neon');
       if(isClaude(p.model)&&(config.noClaude||config.testMode))throw Error('当前服务为测试模式，Claude 调用已禁用（含 CPA）');
       if(isGemini(p.model)&&config.testMode)throw Error('当前服务为测试模式，Gemini 调用已禁用');
@@ -195,6 +196,7 @@ export class Studio {
     const webResearch=mode==='plan'&&isGemini(p.model)&&p.webResearch===true;
     const turn=buildTurn(replay,b,chapters.map(effectiveChapter),memory,mode==='plan'?p.message:p.instruction,{mode,planning:this.planning(b.id),webResearch});
     const body=writerBody(replay,turn,Math.min(65536,Math.max(1024,Number(p.maxTokens)||(isGemini(p.model)?32768:16384))));
+    applyThinking(body,p,mode);
     if(mode==='write')captureWritingRequest(this.store,j,chapters.length+1,body,{mainline:mainlineFingerprint(chapters),cast:castFingerprint(b)});
     const {l,result}=await this.runAuthor(j,body,signal,mode,{webResearch});
     return {b,chapters,replay,turn,result,l};
@@ -202,7 +204,7 @@ export class Studio {
   async runAuthor(j,body,signal,mode,{webResearch=false}={}){
     const {model}=j.params;
     if(model==='ds'&&JSON.stringify(body).length>700000)throw Error('会话接近保守上下文上限。请先手动更新摘要，再在小说菜单中新建上下文，以免截断前文。');
-    const modelLabel=model==='ds'?'DeepSeek · Max':isGemini(model)?`${googleLabel(model)} · Google · ${mode==='plan'?'High':'Medium'}`:'Opus 4.6 · 本机 CPA · Low';
+    const modelLabel=model==='ds'?'DeepSeek · Max':isGemini(model)?`${googleLabel(model)} · Google · ${body.generationConfig.thinkingConfig.thinkingLevel}`:'Opus 4.6 · 本机 CPA · Low';
     const activity=webResearch?'正在构思（可联网）':({plan:'正在构思',write:'正在写作',rewrite:'正在重写'})[mode];
     this.patchJob(j.id,{progress:`${modelLabel} · ${activity}`,requestFingerprint:fingerprint(body)});
     const l=this.beginCharge(j,model,mode==='plan'?'planning':mode==='rewrite'?'rewrite':'chapter');let result;
@@ -246,6 +248,7 @@ export class Studio {
     const p=j.params,book=this.book(p.bookId),chapter=this.store.get('chapter',p.chapterId);
     if(!chapter||chapter.bookId!==book.id)throw Error('请选择本书已完成的章节');
     const source=rewriteBody(this.store,book,chapter,this.chapters(book.id),this.planning(book.id),this.store.get('memory','current'),p.model);
+    applyThinking(source.body,p,'rewrite');
     captureWritingRequest(this.store,j,chapter.number,source.body,{input:source.input,mainline:source.mainline,cast:castFingerprint(book)});
     const {result}=await this.runAuthor(j,source.body,signal,'rewrite');
     const output=splitChapterOutput(result.text),title=output.text.split('\n').find(line=>line.trim())?.replace(/^#+\s*/,'').slice(0,100)||chapter.title;

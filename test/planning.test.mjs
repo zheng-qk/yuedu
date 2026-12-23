@@ -24,6 +24,18 @@ async function run(studio,type,params){
 }
 const plan=(book,message,model='ds')=>({bookId:book.id,model,message});
 
+test('thinking is validated before submission and reaches online planning and continuation',async t=>{
+  const {store,studio,book,calls}=fixture();t.after(()=>store.close());
+  assert.throws(()=>studio.enqueue('plan',{...plan(book,'开篇','gemini'),thinkingLevel:'XHIGH'}),/推理强度/);
+  assert.throws(()=>studio.enqueue('plan',{...plan(book,'开篇','gemini-neon'),thinkingLevel:'MINIMAL'}),/推理强度/);
+  await run(studio,'plan',{...plan(book,'构思','gemini-helium'),thinkingLevel:'MINIMAL',webResearch:true});
+  assert.equal(calls[0].generationConfig.thinkingConfig.thinkingLevel,'MINIMAL');
+  assert.ok(calls[0].tools.length);
+  studio.setStage(book.id,'writing');
+  await run(studio,'write',{bookId:book.id,instruction:'第一章',model:'gemini-neon',thinkingLevel:'XHIGH'});
+  assert.equal(calls[1].generationConfig.thinkingConfig.thinkingLevel,'XHIGH');
+});
+
 test('new book opens planning without fields; creation, rename and stage change do not call a model',()=>{
   const {store,studio,calls,book}=fixture();
   assert.equal(book.stage,'planning');assert.equal(book.title,'未命名故事');

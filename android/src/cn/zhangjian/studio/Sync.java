@@ -205,6 +205,7 @@ final class Sync {
     boolean writing=Arrays.asList("write","plan","rewrite").contains(type);
     boolean web=Boolean.TRUE.equals(p.opt("webResearch"));
     if(writing&&!Core.isGemini(model)&&!model.equals("cpa"))throw new IllegalArgumentException("请选择 Google Gemini 或 CPA Opus 4.6");
+    if(writing&&p.has("thinkingLevel"))Core.requestedThinking(p,type.equals("plan"));
     if(web&&(!type.equals("plan")||!Core.isGemini(model)))throw new IllegalArgumentException("联网构思需要选择 Gemini");
     if(previous==null){
       boolean localWork=studio.hasLocalWork();

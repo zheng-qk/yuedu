@@ -124,7 +124,12 @@ final class Studio {
     JSONObject counts=ledgerSummary();
     boolean computer=sync.usingComputer(),localGoogle=cloud.googleReady();
     JSONObject connections=obj("planningWeb",computer?sync.remotePlanningWeb():localGoogle,"chapterRewrite",computer?sync.remoteChapterRewrite():localGoogle,"cpa",computer&&sync.remoteWriterAvailable("cpa"),"ds",false,"claude",false,"subscription",cloud.signedIn()||computer,"defaultWriter","gemini","testMode",false,"phoneUrl","");
-    for(String model:Core.GOOGLE_MODELS)set(connections,model,computer?sync.remoteWriterAvailable(model):localGoogle);
+    JSONObject levels=obj();
+    for(String model:Core.GOOGLE_MODELS){
+      set(connections,model,computer?sync.remoteWriterAvailable(model):localGoogle);
+      set(levels,model,new JSONArray(Core.thinkingLevels(model)));
+    }
+    set(connections,"thinkingLevels",levels);
     JSONObject mobile=set(mobileStatus(),"revision",revision);
     List<JSONObject> chat=db.recent("chat",30);Collections.reverse(chat);
     return obj("books",of(books()),"memory",memory(),"settings",settings(),"references",visibleReferences(),"jobs",recent,"chat",of(chat),"ledger",counts.opt("ledger"),"cpaQuota",obj("configured",false,"accounts",arr()),"totals",counts.opt("totals"),"connections",connections,"mobile",mobile);
@@ -232,6 +237,7 @@ final class Studio {
       String model=p.optString("model","gemini");
       if(model.equals("cpa"))throw new IllegalArgumentException("CPA Opus 4.6 需连接 Tailscale 并使用电脑优先模式，请重连后提交");
       if(!Core.isGemini(model))throw new IllegalArgumentException("本机写作请选择 Gemini");
+      Core.requestedThinking(p,type.equals("plan"));
       JSONObject b=book(required(p,"bookId",100));requireIdle(b.optString("id"));
       if(!b.optString("stage").equals(type.equals("plan")?"planning":"writing"))throw new IllegalArgumentException("请先切换到相应创作阶段");
       if(type.equals("rewrite")){
@@ -292,8 +298,9 @@ final class Studio {
     JSONObject turn=Core.turn(r,b,chapters,m,p.optString(planning?"message":"instruction"),planning,discussion);
     if(web)set(turn,"webResearchInstruction",required(cloud.prompts,"planningWeb",2000));
     JSONObject body=Core.googleBody(r,turn);
+    String level=Core.applyThinking(body,p,planning);
     if(!planning)WritingArchive.capture(db,j,chapters.size()+1,body,p.optString("instruction"),false,Core.mainlineFingerprint(chapters),Core.castFingerprint(b));
-    patch(jobId,obj("progress",Core.googleLabel(model)+" · Google · "+(web?"High · 正在构思（可联网）":planning?"High · 正在构思":"Medium · 正在写作")));
+    patch(jobId,obj("progress",Core.googleLabel(model)+" · Google · "+level+" · "+(web?"正在构思（可联网）":planning?"正在构思":"正在写作")));
     JSONObject ledger=charge(j,model,planning?"planning":"chapter");
     Cloud.Result result=generateGoogle(ledger,body,cancel,!planning);
     String recordId=id();
@@ -343,8 +350,9 @@ final class Studio {
       JSONObject memory=memory(),replay=Core.replay(merge(b,obj("contextStartChapterIds",arr())),memory,cloud.prompts.optString("writer"),model);
       body=Core.googleBody(replay,Core.turn(replay,b,prefix,memory,input,false,discussion));
     }
+    String level=Core.applyThinking(body,p,false);
     WritingArchive.capture(db,j,number,body,input,false,mainline,Core.castFingerprint(b));
-    patch(jobId,obj("progress",Core.googleLabel(model)+" · 正在重写第 "+number+" 章"));
+    patch(jobId,obj("progress",Core.googleLabel(model)+" · "+level+" · 正在重写第 "+number+" 章"));
     JSONObject ledger=charge(j,model,"rewrite");
     Cloud.Result result=generateGoogle(ledger,body,cancel,true);
     JSONObject output=ChapterOptions.split(result.text);

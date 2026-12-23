@@ -190,8 +190,16 @@ function forkDialog(chapterId){
   const title=`${b.title} · 分支`.slice(0,100);
   return dialog('从章节另开故事',`<form id="fork-form"><input type="hidden" name="bookId" value="${b.id}"><input type="hidden" name="requestId" value="${requestId()}"><div class="field"><label for="fork-chapter">继承到哪一章</label><select id="fork-chapter" name="chapterId">${chapters.map(x=>`<option value="${x.id}" ${x.id===c.id?'selected':''}>${x.number}. ${esc(x.title)}</option>`).join('')}</select><span class="hint" id="fork-preview">继承前 ${c.number} 章及配图，从第 ${c.number+1} 章另行续写。</span></div><div class="field"><label for="fork-title">新小说名称</label><input id="fork-title" name="title" value="${esc(title)}" maxlength="100" required></div><div class="field"><label for="fork-direction">分支方向（可选）</label><textarea id="fork-direction" name="direction" rows="3" maxlength="20000" placeholder="例如：从这里开始，两人决定留在这座城市…"></textarea></div><p class="small-text muted">原书继续保留。分支使用独立会话，缓存与用量重新累计；摘要单独维护。创建分支不调用模型。</p><hr class="divider"><button type="submit" class="primary wide">创建分支并打开 →</button></form>`);
 }
-function writerOptions(selected,mode){
-  const google=googleModels.map(model=>[model,googleNames[model]+(mode?` · ${mode==='plan'?'High':'Medium'}`:'')]);
+function thinkingField(model,mode){
+  const levels=state.connections.thinkingLevels?.[model]||[];
+  const key='thinking:'+selectedBook+':'+mode+':'+model;
+  const value=levels.includes(drafts[key])?drafts[key]:mode==='plan'?'HIGH':'MEDIUM';
+  const labels={MINIMAL:'Minimal',LOW:'Low',MEDIUM:'Medium',HIGH:'High',XHIGH:'XHigh'};
+  const choices=levels.map(level=>`<option value="${level}" ${level===value?'selected':''}>${labels[level]}</option>`).join('');
+  return `<div data-thinking-mode="${mode}">${choices?`<div class="field"><label for="${mode}-thinking">推理强度</label><select id="${mode}-thinking" name="thinkingLevel" data-thinking-key="${esc(key)}">${choices}</select></div>`:''}</div>`;
+}
+function writerOptions(selected){
+  const google=googleModels.map(model=>[model,googleNames[model]]);
   const opus=['cpa',`Opus 4.6 · ${state.mobile?'电脑':'本机'} CPA · Low`];
   const choices=state.mobile?[...google,...(state.connections.cpa?[opus]:[])]:[opus,['ds','DeepSeek V4.1 Flash · Max'],...google];
   return choices.map(([key,label])=>`<option value="${key}" ${selected===key?'selected':''} ${state.connections[key]?'':'disabled'}>${label}</option>`).join('');
@@ -202,7 +210,7 @@ function selectedAuthor(){
 }
 function authorSelect(label='创作模型',mode='plan'){
   const selected=selectedAuthor();
-  return `<div class="field"><label for="writer-model">${label}</label><select id="writer-model" name="model" required>${writerOptions(selected,mode)}</select><div id="writer-quota">${selected==='cpa'&&!state.mobile?quotaSlot():''}</div></div>`;
+  return `<div class="field"><label for="writer-model">${label}</label><select id="writer-model" name="model" required>${writerOptions(selected)}</select><div id="writer-quota">${selected==='cpa'&&!state.mobile?quotaSlot():''}</div></div>${thinkingField(selected,mode)}`;
 }
 function canResearch(model){return googleWriter(model)&&state.connections[model]&&state.connections.planningWeb===true;}
 function planningWebEnabled(model,bookId){return canResearch(model)&&drafts['plan-web:'+bookId]!==false;}
@@ -261,7 +269,7 @@ function rewriteDialog(chapterId){
   const busy=activeJobs().some(j=>j.bookId===chapter.bookId&&['plan','write','rewrite'].includes(j.type));
   const list=`<div class="version row space-between"><span>原稿 · ${esc(names[chapter.model]||chapter.model)}</span><div class="row"><button class="small" data-action="read-original" data-chapter="${esc(chapter.id)}">阅读</button>${mainlineButton(chapter)}</div></div>`+
     versions.map(v=>`<div class="version row space-between"><span>${esc(v.title)}<br><small class="muted">${esc(names[v.model]||v.model)} · ${date(v.created)}</small></span><div class="row"><button class="small" data-action="read-rewrite" data-id="${esc(v.id)}">阅读</button>${mainlineButton(chapter,v.id)}</div></div>`).join('');
-  const form=state.connections.chapterRewrite&&selected?`<form id="rewrite-form"><input type="hidden" name="chapterId" value="${esc(chapter.id)}"><input type="hidden" name="bookId" value="${esc(chapter.bookId)}"><div class="field"><label for="rewrite-model">重写模型</label><select id="rewrite-model" name="model" required>${writerOptions(selected,'write')}</select></div><button class="primary wide" type="submit" ${busy?'disabled':''}>${busy?'等待本书任务完成':'生成重写版本'}</button></form>`:'';
+  const form=state.connections.chapterRewrite&&selected?`<form id="rewrite-form"><input type="hidden" name="chapterId" value="${esc(chapter.id)}"><input type="hidden" name="bookId" value="${esc(chapter.bookId)}"><div class="field"><label for="rewrite-model">重写模型</label><select id="rewrite-model" name="model" required>${writerOptions(selected)}</select></div>${thinkingField(selected,'rewrite')}<button class="primary wide" type="submit" ${busy?'disabled':''}>${busy?'等待本书任务完成':'生成重写版本'}</button></form>`:'';
   dialog('第 '+chapter.number+' 章 · 重写与版本','<p class="small-text muted">下次续写将沿用标为「主线」的版本。</p>'+list+(form?'<hr class="divider">'+form:'')+(original?`<p><button class="small subtle" data-action="writing-request" data-id="${esc(original.id)}">查看本章续写请求</button></p>`:''));
 }
 function writingRequestsDialog(){
@@ -270,7 +278,7 @@ function writingRequestsDialog(){
 }
 function selectReaderChapter(id){if(id&&!bookData?.chapters.some(c=>c.id===id))return;selectedChapter=id||null;render();$('.reader')?.scrollIntoView({block:'start',behavior:'instant'});}
 function metrics(u,ms,cost,model){if(!u)return '<span>用量待确认</span>'+(model==='cpa'?quotaAmount():'');const hit=u.prompt_cache_hit_tokens??u.cache_read_input_tokens??0,inp=u.prompt_tokens??((u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0)),out=u.completion_tokens??u.output_tokens??0;return `<span>↑ ${fmt(inp)} 输入</span><span>${fmt(hit)} 缓存 · ${inp?Math.round(hit/inp*100):0}%</span><span>↓ ${fmt(out)} 输出（含思考）</span>${googleWriter(model)||model==='gemini-carbon'?`<span>正文 ${fmt(u.visible_output_tokens)} · 思考 ${fmt(u.reasoning_tokens)}</span>`:''}${model==='cpa'||cost?.basis==='cpa'?'<span>当前剩余：'+quotaAmount()+'</span>':cost?'<span>'+usd(cost.usd)+(cost.basis==='provider'?'':' · 估算')+'</span>':''}${ms?`<span>◷ ${(ms/1000).toFixed(1)} s</span><span>平均 ${(out/(ms/1000)).toFixed(1)} tok/s</span>`:''}`;}
-function modelHint(model,session){if(googleWriter(model))return 'Google 官方 · 构思 High / 续写 Medium。自动复用历史前缀，无法指定缓存 TTL；命中量以实际返回为准。'+(session?.lastRequestAt?'最近调用 '+date(session.lastRequestAt):'首次调用建立历史，后续切回时接续已有情节。');if(model==='cpa')return '本机 CPA · Antigravity · Low（1024 思考预算）。使用订阅额度，缓存以返回用量为准。'+(session?.lastRequestAt?'最近调用 '+date(session.lastRequestAt):'');return '官方直连 · 最高思考档 · 自动前缀缓存。'+(session?.lastRequestAt?'最近调用 '+date(session.lastRequestAt):'');}
+function modelHint(model,session){if(googleWriter(model))return 'Google 官方。自动复用历史前缀，无法指定缓存 TTL；命中量以实际返回为准。'+(session?.lastRequestAt?'最近调用 '+date(session.lastRequestAt):'首次调用建立历史，后续切回时接续已有情节。');if(model==='cpa')return '本机 CPA · Antigravity · Low（1024 思考预算）。使用订阅额度，缓存以返回用量为准。'+(session?.lastRequestAt?'最近调用 '+date(session.lastRequestAt):'');return '官方直连 · 最高思考档 · 自动前缀缓存。'+(session?.lastRequestAt?'最近调用 '+date(session.lastRequestAt):'');}
 const CANON_FIELDS=[['relationship','核心关系模式'],['worldlineRules','世界线变量与适用规则'],['writingPreferences','叙事风格与偏好'],['wealthAndSociety','家庭、财富与社会逻辑']];
 function characterReferenceImages(name){
   return state.references.filter(r=>(r.characters||[r.character]).includes(name)).map(r=>`<a href="${refUrl(r)}" target="_blank" rel="noopener" class="ref-thumb" title="${esc(r.description)}"><img src="${refUrl(r)}" alt="${esc(r.description)}" class="reference-full"></a>`).join('')||'<span class="small-text muted">还没有参考图</span>';
@@ -446,13 +454,13 @@ document.addEventListener('submit',async e=>{
     if(form.id==='rename-form'){await api(`/api/books/${selectedBook}/rename`,{title:p.title});closeDialog();toast('书名已保存');await refresh();}
     if(form.id==='planning-form'){
       const bookId=selectedBook;
-      await api('/api/jobs',{type:'plan',bookId,model:p.model,message:p.planningMessage,requestId:requestId(),...(p.webResearch?{webResearch:true}:{})});
+      await api('/api/jobs',{type:'plan',bookId,model:p.model,thinkingLevel:p.thinkingLevel,message:p.planningMessage,requestId:requestId(),...(p.webResearch?{webResearch:true}:{})});
       drafts['plan:'+bookId]='';delete drafts['plan-web:'+bookId];
       localStorage.setItem('drafts',JSON.stringify(drafts));await refresh();
     }
     if(form.id==='fork-form'){const b=await api(`/api/books/${p.bookId}/fork`,p);selectedBook=b.id;selectedChapter=null;page='book';closeDialog();toast('故事分支已创建，从下一章开始续写');await refresh();}
-    if(form.id==='write-form'){await submitJob({type:'write',bookId:selectedBook,model:p.model,instruction:p.instruction,illustrate:!!p.illustrate,imageCount:Number(p.imageCount),...referenceParams(fd)},{close:!!quickWriter});}
-    if(form.id==='rewrite-form')await submitJob({type:'rewrite',bookId:p.bookId,chapterId:p.chapterId,model:p.model},{close:true});
+    if(form.id==='write-form'){await submitJob({type:'write',bookId:selectedBook,model:p.model,thinkingLevel:p.thinkingLevel,instruction:p.instruction,illustrate:!!p.illustrate,imageCount:Number(p.imageCount),...referenceParams(fd)},{close:!!quickWriter});}
+    if(form.id==='rewrite-form')await submitJob({type:'rewrite',bookId:p.bookId,chapterId:p.chapterId,model:p.model,thinkingLevel:p.thinkingLevel},{close:true});
     if(form.id==='image-form'){await submitJob({type:'images',bookId:selectedBook,chapterId:p.chapterId,count:Number(p.count),...referenceParams(fd)});closeDialog();}
     if(form.id==='import-form'){await api(`/api/books/${selectedBook}/import`,p);closeDialog();toast('章节已导入');await refresh();}
     if(form.id==='memory-form'){await api('/api/memory/save',{baseVersion:renderedMemory.version,canon:Object.fromEntries(CANON_FIELDS.map(([key])=>[key,p['canon-'+key]||''])),cards:renderedMemory.cards.map((c,i)=>({...c,traits:p[`traits-${i}`],notes:p[`notes-${i}`]})),summaries:renderedMemory.summaries.map((s,i)=>({...s,summary:p[`summary-${i}`]})),conflicts:renderedMemory.conflicts});memoryDirty=false;toast('已保存为新版本');await refresh();}
@@ -480,6 +488,14 @@ document.addEventListener('change',e=>{
   if(e.target.closest('#local-image-form'))captureArtDraft();
   if(e.target.id==='fork-chapter'){const c=bookData.chapters.find(x=>x.id===e.target.value);if(c)$('#fork-preview').textContent=`继承前 ${c.number} 章及配图，从第 ${c.number+1} 章另行续写。`;}
   if(e.target.id==='chapter-select')selectReaderChapter(e.target.value);
+  if(e.target.id==='writer-model'||e.target.id==='rewrite-model'){
+    const field=e.target.form.querySelector('[data-thinking-mode]');
+    if(field)field.outerHTML=thinkingField(e.target.value,field.dataset.thinkingMode);
+  }
+  if(e.target.dataset.thinkingKey){
+    drafts[e.target.dataset.thinkingKey]=e.target.value;
+    localStorage.setItem('drafts',JSON.stringify(drafts));
+  }
   if(e.target.id==='writer-model'){writerModel=e.target.value;drafts['model:'+selectedBook]=writerModel;localStorage.setItem('drafts',JSON.stringify(drafts));$('#writer-quota').innerHTML=writerModel==='cpa'&&!state.mobile?quotaSlot():'';paintPlanningWeb(writerModel);void loadCpaQuota();}
   if(e.target.id==='planning-web'){
     const key='plan-web:'+selectedBook;

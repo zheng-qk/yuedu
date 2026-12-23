@@ -56,6 +56,12 @@ public final class DeviceStreamUiChecks extends Instrumentation {
       studio.db.put("book",set(studio.book("stream-ui-book"),"title","流式阅读测试 · 版本已保存"));
       until("document.querySelector('.page-head h1')?.textContent.includes('版本已保存')");click("[data-action=rewrite-chapter]");
       check("true".equals(js("[...document.querySelectorAll('#rewrite-model option')].map(o=>o.value).join(',')==='gemini,gemini-helium,gemini-hydrogen,gemini-neon'")),"mobile rewrite offers Argon, Helium, Hydrogen and Neon");
+      js("window.__choose=(id,v)=>{const el=document.getElementById(id);el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))};window.__choose('rewrite-model','gemini-helium')");
+      check("true".equals(js("[...document.querySelectorAll('#rewrite-thinking option')].map(o=>o.value).join(',')==='MINIMAL,LOW,MEDIUM,HIGH,XHIGH'")),"all Helium levels available");
+      js("window.__choose('rewrite-thinking','XHIGH');window.__choose('rewrite-model','gemini')");
+      check("true".equals(js("!document.querySelector('#rewrite-thinking option[value=XHIGH]')&&document.querySelector('#rewrite-thinking').value==='MEDIUM'")),"Argon has no XHigh");
+      js("window.__choose('rewrite-model','gemini-helium')");
+      check("true".equals(js("new FormData(document.querySelector('#rewrite-form')).get('thinkingLevel')==='XHIGH'")),"selected reasoning restored and submitted");
       click("[data-action=read-rewrite]");until("document.querySelector('#dialog .draft-reader')?.textContent.includes('重写稿正文')");
       click("[data-action=chapter-mainline][data-version=alternate-ui]");until("document.querySelector('.chapter .prose')?.textContent.includes('重写稿正文')");
       check(studio.db.get("chapter","finished-chapter").optString("text").equals(text),"selecting a rewrite leaves the original chapter stored");

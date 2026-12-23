@@ -21,6 +21,12 @@ public final class ContractTest {
     test("Google block/error keeps observed usage",()->{Cloud.Result r=new Cloud.Result();reject(()->Cloud.googleEvent(r,obj("usageMetadata",obj("promptTokenCount",12),"promptFeedback",obj("blockReason","SAFETY"))));check(r.usage.optInt("prompt_tokens")==12,"lost billed usage");});
     test("Responses preserves encrypted reasoning and function calls",()->{Cloud.Result r=new Cloud.Result();JSONArray output=arr(obj("type","reasoning","id","rs_1","encrypted_content","opaque-signed-data"),obj("type","function_call","call_id","call_1","name","read_library","arguments","{}"));Cloud.gptEvent(r,obj("type","response.completed","response",obj("status","completed","id","resp_1","output",output,"usage",obj("input_tokens",100,"output_tokens",20,"input_tokens_details",obj("cached_tokens",70)))));check(r.output.similar(output)&&r.usage.optInt("input_tokens")==30&&r.usage.optInt("cache_read_input_tokens")==70,"responses history/billing changed");check(r.text.isEmpty()&&r.stop.equals("completed"),"tool round treated as user text");});
     test("Responses truncated status cannot become complete",()->{Cloud.Result r=new Cloud.Result();Cloud.gptEvent(r,obj("type","response.output_text.delta","delta","draft"));Cloud.gptEvent(r,obj("type","response.incomplete","response",obj("output",arr(),"status","incomplete")));check(r.text.equals("draft")&&r.stop.equals("incomplete"),"partial promoted");reject(()->Cloud.gptEvent(r,obj("type","response.failed","response",obj("error",obj("message","failed")))));});
+    test("Google thinking levels follow model capabilities",()->{
+      check(Core.requestedThinking(obj("model","gemini-helium","thinkingLevel","MINIMAL"),true).equals("MINIMAL"),"minimal");
+      for(String model:new String[]{"gemini-helium","gemini-hydrogen","gemini-neon"})
+        check(Core.requestedThinking(obj("model",model,"thinkingLevel","XHIGH"),false).equals("XHIGH"),model);
+      try{Core.requestedThinking(obj("model","gemini","thinkingLevel","XHIGH"),false);throw new AssertionError("Argon accepted XHigh");}catch(IllegalArgumentException expected){}
+    });
     test("Google endpoints, published global rates and retired Carbon history",()->{
       JSONObject usage=obj("prompt_tokens",1000000,"prompt_cache_hit_tokens",400000,"completion_tokens",100000);
       check(Core.googleId("gemini-helium").equals("gemini-helium"),"Helium route");

@@ -5,6 +5,25 @@ export const googleLabel=model=>model==='gemini-helium'?'Gemini Helium':'Gemini 
 export const GEMINI_MODEL='gemini-4-argon';
 export const GEMINI_LOCATION='global';
 export const geminiThinkingLevel=mode=>mode==='plan'?'HIGH':'MEDIUM';
+const standard=['LOW','MEDIUM','HIGH'];
+export const thinkingLevels={
+  gemini:standard,
+  'gemini-helium':['MINIMAL',...standard,'XHIGH'],
+  'gemini-hydrogen':[...standard,'XHIGH'],
+  'gemini-neon':[...standard,'XHIGH'],
+};
+export function requestedThinking(model,mode,level){
+  const value=level===undefined?geminiThinkingLevel(mode):level;
+  if(!isGemini(model)||!thinkingLevels[model].includes(value))throw Error('当前模型不支持所选推理强度，请重新选择');
+  return value;
+}
+// Rewrites use an independent, decoded copy of the original request.
+export function applyThinking(body,params,mode){
+  if(!isGemini(params.model))return;
+  const config=body.generationConfig??={};
+  const thinking=config.thinkingConfig??={};
+  thinking.thinkingLevel=requestedThinking(params.model,mode,params.thinkingLevel);
+}
 
 export function geminiEndpoint(project,model='gemini'){
   if(!/^(?:[a-z][a-z0-9-]{4,61}[a-z0-9]|[0-9]+)$/.test(String(project||'')))throw Error('请配置 Google Cloud 项目 ID 或项目编号');
